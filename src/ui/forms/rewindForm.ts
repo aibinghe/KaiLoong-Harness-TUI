@@ -98,6 +98,7 @@ export class RewindForm implements NativeForm {
   private selected = 0
   private confirming: RewindEntry | null = null
   private confirmIndex = 0
+  private fileScroll: number | null = null
   private disposed = false
   private readonly rowMap = new Map<number, number>()
   private readonly listScroll: ScrollWindowState = {}
@@ -121,7 +122,6 @@ export class RewindForm implements NativeForm {
       const cleanFull = stripAnsi(rawText.replace(/\r\n?/g, '\n')).trim()
       const isBash = rawText.trimStart().startsWith('!')
       let turnEdits = 0
-      let droppedEdits = 0
       let replyPreview = ''
 
       for (let j = idx + 1; j < nextUserIdx; j++) {
@@ -133,20 +133,12 @@ export class RewindForm implements NativeForm {
           if (MUTATING_FILE_TOOLS.has(call.name)) turnEdits++
         }
       }
-      for (let j = idx; j < allTurns.length; j++) {
-        for (const call of allTurns[j]!.toolCalls ?? []) {
-          if (MUTATING_FILE_TOOLS.has(call.name)) droppedEdits++
-        }
-      }
-
       const nextTurnId = userIndices[pos + 1] !== undefined ? allTurns[userIndices[pos + 1]!]!.id : undefined
       const turnDiff = typeof host.inspectRewindDiff === 'function'
         ? host.inspectRewindDiff(turn.id, nextTurnId)
         : summarizeTurnRangeDiff(allTurns, workspacePath, idx, nextUserIdx)
-      const restoreDiff = typeof host.inspectRewindDiff === 'function'
-        ? host.inspectRewindDiff(turn.id)
-        : summarizeTurnRangeDiff(allTurns, workspacePath, idx, allTurns.length)
-
+      // Compute the whole suffix only once the user selects a checkpoint.
+      let restoreDiff: TurnDiffStats | undefined
       entries.push({
         id: turn.id,
         promptNumber: pos + 1,
@@ -156,24 +148,30 @@ export class RewindForm implements NativeForm {
         isBash,
         droppedTurns: userIndices.length - pos,
         turnEdits,
-        droppedEdits,
+        droppedEdits: turnEdits,
         turnDiff,
-        restoreDiff,
+        get restoreDiff() {
+          return restoreDiff ??= typeof host.inspectRewindDiff === 'function'
+            ? host.inspectRewindDiff(turn.id)
+            : summarizeTurnRangeDiff(allTurns, workspacePath, idx, allTurns.length)
+        },
         replyPreview,
       })
     }
 
+    for (let i = entries.length - 2; i >= 0; i--) entries[i]!.droppedEdits += entries[i + 1]!.droppedEdits
     this.messages = entries
     // Focus the most recent user message right above `(current)`, matching Claude Code.
     this.selected = Math.max(0, entries.length - 1)
   }
 
   get footerHint(): string {
+    if (this.fileScroll !== null) return getLocale() === 'zh-CN' ? '↑↓ 滚动 · Tab / Esc 返回确认' : '↑↓ scroll · Tab / Esc return'
     return t(this.confirming ? 'rewind.confirmHint' : 'rewind.hint')
   }
 
   private buildConfirmOptions(entry: RewindEntry, zh: boolean): RewindConfirmOption[] {
-    if (entry.restoreDiff.restorableFiles > 0) {
+    if (entry.restoreDiff.restorableFiles > 0 && !entry.restoreDiff.unrestorableFiles) {
       return [
         {
           key: 'both',
@@ -226,6 +224,19 @@ export class RewindForm implements NativeForm {
     }
 
     if (this.confirming) {
+      if (this.fileScroll !== null) {
+        const stats = this.confirming.restoreDiff
+        const removed = new Set(stats.removedOnRestore)
+        const lines = stats.filesChanged.flatMap(path => {
+          const action = removed.has(path) ? (zh ? '删除' : 'Remove') : (zh ? '还原' : 'Restore')
+          return wrapAnsi(`${action}  ${path}`, tableW).map(line => removed.has(path) ? theme.remove(line) : theme.code(line))
+        })
+        const size = Math.max(1, limit - 1)
+        this.fileScroll = Math.min(Math.max(0, lines.length - size), Math.max(0, this.fileScroll))
+        const page = lines.slice(this.fileScroll, this.fileScroll + size)
+        if (limit > 1) page.unshift(theme.focus(zh ? `回退清单 · ${stats.filesChanged.length} 个文件` : `Rewind · ${stats.filesChanged.length} files`))
+        return clip(page, tableW)
+      }
       return this.renderConfirmRows(this.confirming, tableW, limit, locale, zh, now)
     }
 
@@ -378,7 +389,13 @@ export class RewindForm implements NativeForm {
 
     head.push(`  ${truncateAnsi(convImpact, Math.max(12, tableW - 2), '…')}`)
     head.push(`  ${truncateAnsi(codeImpact, Math.max(12, tableW - 2), '…')}`)
-    head.push('')
+    const stats = entry.restoreDiff
+    if (stats.unrestorableFiles) {
+      head.push(theme.warning(zh ? '  文件记录不完整或有冲突，只能恢复对话。' : '  Missing or conflicting file history. Only conversation rewind is available.'))
+    } else if (stats.restorableFiles) {
+      const count = stats.removedOnRestore.length
+      head.push(theme.warning(zh ? `  Tab 核对文件 · 还原 ${stats.restorableFiles - count} · 删除 ${count}` : `  Tab review files · Restore ${stats.restorableFiles - count} · Remove ${count}`))
+    } else head.push('')
 
     const labelColW = Math.max(...options.map((opt, i) => displayWidth(`${i + 1}. ${opt.label}`))) + 3
     const showDesc = tableW >= labelColW + 24
@@ -397,9 +414,12 @@ export class RewindForm implements NativeForm {
 
     const tail: string[] = []
     if (selectedOpt.key === 'both' || selectedOpt.key === 'code') {
+      if (entry.restoreDiff.hasShellChanges) {
+        tail.push(theme.warning(zh ? '含命令执行期间的改动，请核对文件。' : 'Includes edits during commands. Check paths.'))
+      }
       const warnNote = zh
-        ? `${glyphs.warn} 回退仅还原文件编辑工具记录的快照改动，不影响手动修改或终端命令产生的副作用。`
-        : `${glyphs.warn} Rewind restores file-tool snapshots only; manual edits or shell command side effects are unaffected.`
+        ? `${glyphs.warn} 仅恢复已记录的文件。若内容已变化，将取消整次回退。`
+        : `${glyphs.warn} Only recorded edits are restored. Any conflict cancels the entire rewind.`
       tail.push('', `  ${theme.muted(truncateAnsi(warnNote, Math.max(12, tableW - 2), '…'))}`)
     }
 
@@ -446,13 +466,29 @@ export class RewindForm implements NativeForm {
       return
     }
     this.callbacks.onClose()
-    this.callbacks.onRewind?.(entry.id, option.key)
+    this.callbacks.onRewind?.(entry.id, option.key, entry.restoreDiff.previewId)
   }
 
   handle(key: InputKey): void {
     if (this.disposed || key.paste) return
 
     if (this.confirming) {
+      if (this.fileScroll !== null) {
+        if (['tab', 'escape', 'left', 'backspace'].includes(key.name)) this.fileScroll = null
+        else if (['up', 'wheelup'].includes(key.name)) this.fileScroll--
+        else if (['down', 'wheeldown'].includes(key.name)) this.fileScroll++
+        else if (key.name === 'pageup') this.fileScroll -= 5
+        else if (key.name === 'pagedown') this.fileScroll += 5
+        this.callbacks.onChange()
+        return
+      }
+      const stats = this.confirming.restoreDiff
+      if (key.name === 'tab' && stats.restorableFiles && !stats.unrestorableFiles) {
+        this.rowMap.clear()
+        this.fileScroll = 0
+        this.callbacks.onChange()
+        return
+      }
       const zh = getLocale() === 'zh-CN'
       const options = this.buildConfirmOptions(this.confirming, zh)
       if (key.name === 'escape' || key.name === 'backspace' || key.name === 'left') {

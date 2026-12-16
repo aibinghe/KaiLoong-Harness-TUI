@@ -181,7 +181,7 @@ describe('rebuilt interactive panes (Setup & Resume)', () => {
         workspacePath: '/workspace',
         createdAt: Date.now() - 3_600_000,
         updatedAt: Date.now() - 120_000,
-        mode: 'plan' as const,
+        mode: 'vibe' as const,
         model: 'anthropic/claude-sonnet-4-5',
         provider: 'anthropic',
         turnCount: 18,

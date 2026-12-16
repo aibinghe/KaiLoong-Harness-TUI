@@ -137,7 +137,7 @@ export function parseArguments(argv: readonly string[]): ParsedCliArguments | { 
     else if (flag === '--disallowed-tools') disallowedToolsRaw.push(value() ?? '')
     else if (flag === '--json-schema') jsonSchemaRaw = textValue() ?? ''
     else if (flag === '-h' || flag === '--help') return { exit: t('cli.usage'), code: 0 }
-    else if (flag === '-v' || flag === '--version') return { exit: `FluxAgent ${version()}`, code: 0 }
+    else if (flag === '-v' || flag === '--version') return { exit: `KaiLoong Harness ${version()}`, code: 0 }
     else if (!argument.startsWith('-') || argument === '-') positionalRaw.push(argument)
     else return usageError(t('cli.unknownOption', { option: argument }))
   }
@@ -269,7 +269,9 @@ async function printMode(action: StartupAction, options: PrintOptions): Promise<
     import('./headless'),
     import('./host/terminalHost'),
   ])
-  const host = await TerminalHost.open({ workspacePath: process.cwd() })
+  const host = await TerminalHost.open({
+    workspacePath: process.cwd(),
+  })
   let interrupt!: () => void
   const interrupted = new Promise<void>(resolve => { interrupt = resolve })
   const onStdoutError = (err: NodeJS.ErrnoException) => {
@@ -322,7 +324,9 @@ async function main(): Promise<number> {
     import('./ui/terminalApp'),
   ])
 
-  const host = await TerminalHost.open({ workspacePath: process.cwd() })
+  const host = await TerminalHost.open({
+    workspacePath: process.cwd(),
+  })
   let disposed = false
   const dispose = async () => {
     if (disposed) return

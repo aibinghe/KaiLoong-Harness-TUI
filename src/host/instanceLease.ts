@@ -69,7 +69,7 @@ function createExclusive(path: string, token: string): boolean {
 
 export class LeaseConflictError extends Error {
   constructor(readonly conversationId: string, readonly ownerPid: number) {
-    super(`Conversation ${conversationId} is already open in another FluxAgent terminal (pid ${ownerPid})`)
+    super(`Conversation ${conversationId} is already open in another KaiLoong Harness terminal (pid ${ownerPid})`)
     this.name = 'LeaseConflictError'
   }
 }
@@ -89,7 +89,7 @@ export class InstanceLeases {
     mkdirSync(this.conversationsRoot, { recursive: true, mode: 0o700 })
   }
 
-  /** Registers this process and reports whether it is the only live FluxAgent terminal instance. */
+  /** Registers this process and reports whether it is the only live KaiLoong Harness terminal instance. */
   register(): { sole: boolean } {
     createExclusive(this.instancePath, this.token)
     const others = this.countLiveInstancesIn(this.instancesRoot)

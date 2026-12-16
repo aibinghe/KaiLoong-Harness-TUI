@@ -6,7 +6,7 @@ import { splitGraphemes, truncateAnsi } from '../terminal/index.js'
 import { POLICIES, TASK_MARKS, clean, policyLabel, type FormKind, type Tone } from './appTypes.js'
 import { buildOsc52Sequence, exportSessionToFile, extractCopyTarget } from './clipboardExport.js'
 import { parseCommand } from './commands.js'
-import { EFFORT_CHOICES, parseEffortArg, renderContextVisualization, renderDoctorReport } from './diagnostics.js'
+import { EFFORT_CHOICES, parseEffortArg, renderContextVisualization, renderCostReport, renderDoctorReport } from './diagnostics.js'
 import { formatByteSize } from './format.js'
 import { BashesForm, DiffForm, EffortForm, ModelForm, ResumeForm, RewindForm, SetupForm, SubAgentsForm, type FormCallbacks, type NativeForm } from './forms.js'
 import { glyphs, osc8Link, theme } from './theme.js'
@@ -292,6 +292,40 @@ function handleHooksCommand(ctx: SlashCommandContext, rawArgs: string): boolean 
   return false
 }
 
+function handleBranchCommand(ctx: SlashCommandContext, rawArgs: string): boolean {
+  const { host } = ctx
+  if (ctx.busy || ctx.shellCommand) {
+    ctx.notice('warning', t('branch.busy'))
+    return false
+  }
+
+  let stay = false
+  const titleParts: string[] = []
+  for (const token of rawArgs.trim().split(/\s+/).filter(Boolean)) {
+    if (token === '--stay') stay = true
+    else titleParts.push(token)
+  }
+  const title = titleParts.join(' ').trim() || undefined
+
+  ctx.setTransition(true)
+  host.forkSession({ title, stay }).then(
+    res => {
+      if (ctx.isDestroyed()) return
+      ctx.notice('success', t(res.stayed ? 'branch.forkedStay' : 'branch.forked', {
+        title: clean(res.title),
+        count: res.turnCount,
+      }))
+    },
+    error => {
+      if (!ctx.isDestroyed()) ctx.report(error)
+    },
+  ).finally(() => {
+    ctx.setTransition(false)
+    ctx.invalidate()
+  })
+  return true
+}
+
 export function executeSlashCommand(ctx: SlashCommandContext, raw: string): boolean {
   const { name, args } = parseCommand(raw)
   const { host } = ctx
@@ -326,11 +360,6 @@ export function executeSlashCommand(ctx: SlashCommandContext, raw: string): bool
       }, error => ctx.report(error))
       return true
     }
-    case 'plan':
-    case 'vibe':
-      host.setMode(name)
-      ctx.notice('info', t('mode.changed', { mode: t(name === 'plan' ? 'status.mode.plan' : 'status.mode.vibe') }))
-      return true
     case 'model': {
       if (!args) { ctx.openForm('model'); return true }
       if (ctx.busy) { ctx.notice('warning', t('model.busy')); return false }
@@ -383,6 +412,9 @@ export function executeSlashCommand(ctx: SlashCommandContext, raw: string): bool
       if (ctx.busy || ctx.shellCommand) { ctx.notice('warning', t('shell.busy')); return false }
       ctx.openForm('rewind')
       return true
+    case 'branch':
+    case 'fork':
+      return handleBranchCommand(ctx, args)
     case 'vim': {
       const enabled = !host.settings.vim
       host.updateSettings({ vim: enabled })
@@ -446,28 +478,16 @@ export function executeSlashCommand(ctx: SlashCommandContext, raw: string): bool
       return true
     }
     case 'cost': {
-      const zh = getLocale() === 'zh-CN'
-      const usage = host.usage()
-      const status = host.status()
-      const pct = status.contextWindow > 0 && status.contextTokens > 0
-        ? ` (${Math.min(100, Math.round((status.contextTokens / status.contextWindow) * 100))}%)`
-        : ''
-      const context = status.contextWindow > 0
-        ? `${status.contextTokens.toLocaleString()} / ${status.contextWindow.toLocaleString()} tokens${pct}`
-        : '—'
       const userTurns = ctx.transcript.blocks.filter(b => b.kind === 'user').length
       const toolCalls = ctx.transcript.blocks.filter(b => b.kind === 'tool').length
-      const sizeBytes = host.sessionSizeBytes?.() ?? 0
-      const statsLine = zh
-        ? `会话统计：${userTurns} 轮提问 · ${toolCalls} 次工具${sizeBytes > 0 ? ` · 存储 ${formatByteSize(sizeBytes)}` : ''}`
-        : `Session: ${userTurns} turn(s) · ${toolCalls} tool call(s)${sizeBytes > 0 ? ` · ${formatByteSize(sizeBytes)} on disk` : ''}`
-      const body = t('cost.body', {
-        model: status.provider ? `${status.provider} / ${status.model}` : status.model,
-        input: usage.input.toLocaleString(),
-        output: usage.output.toLocaleString(),
-        context,
-      })
-      ctx.detail(t('cost.title'), `${body}\n${statsLine}`)
+      ctx.detail(t('cost.title'), renderCostReport({
+        status: host.status(),
+        usage: host.usage(),
+        detailedUsage: host.detailedUsage?.(),
+        userTurns,
+        toolCalls,
+        sizeBytes: host.sessionSizeBytes?.() ?? 0,
+      }))
       return true
     }
     case 'context': {
@@ -554,7 +574,7 @@ export function executeSlashCommand(ctx: SlashCommandContext, raw: string): bool
       return true
     case 'help': {
       const skills = host.skills()
-      ctx.detail('FluxAgent', t('app.help') + (skills.length ? `\n\n${t('help.skills', { commands: skills.map(skill => `/${skill.command}`).join('  ') })}` : ''))
+      ctx.detail('KaiLoong Harness', t('app.help') + (skills.length ? `\n\n${t('help.skills', { commands: skills.map(skill => `/${skill.command}`).join('  ') })}` : ''))
       return true
     }
     case 'exit':

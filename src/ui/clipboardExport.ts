@@ -105,7 +105,7 @@ export function buildOsc52Sequence(text: string): string | null {
 function defaultExportFilename(now = new Date()): string {
   const pad = (n: number) => String(n).padStart(2, '0')
   const stamp = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`
-  return `fluxagent-session-${stamp}.md`
+  return `kailoong-session-${stamp}.md`
 }
 
 function formatSessionMarkdown(options: {
@@ -115,7 +115,7 @@ function formatSessionMarkdown(options: {
   transcript: TranscriptState
 }): string {
   const zh = getLocale() === 'zh-CN'
-  const heading = options.title?.trim() || (zh ? 'FluxAgent 会话记录' : 'FluxAgent Session Export')
+  const heading = options.title?.trim() || (zh ? 'KaiLoong Harness 会话记录' : 'KaiLoong Harness Session Export')
   const lines: string[] = [
     `# ${heading}`,
     '',
@@ -146,7 +146,7 @@ function formatSessionMarkdown(options: {
         }
         break
       case 'assistant':
-        if (!block.continuation) lines.push(`## ⏺ FluxAgent`, '')
+        if (!block.continuation) lines.push(`## ⏺ KaiLoong`, '')
         lines.push(block.text.trim(), '')
         break
       case 'tool': {

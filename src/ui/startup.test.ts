@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { HostEvent, HostStatus, TaskItem, TerminalHost } from '../host/terminalHost'
 import { setLocale, t } from '../i18n'
 import { displayWidth, type TerminalFrame } from '../terminal/index.js'
-import { FLUX_MARK_COMPACT } from './brandMark.js'
+import { KAILOONG_MARK_WIDE } from './brandMark.js'
 import { permissionBadge, reasoningLabel, workspaceLabel } from './startup.js'
 import { TerminalApp } from './terminalApp.js'
 
@@ -80,24 +80,44 @@ beforeEach(() => { vi.useFakeTimers(); setLocale('en'); chalk.level = 1 })
 afterEach(() => {
   mounted.splice(0).forEach(app => app.dispose())
   chalk.level = originalColorLevel
+  vi.unstubAllEnvs()
   vi.useRealTimers()
 })
 
-describe('condensed startup lockup & wide quick guide', () => {
-  it('displays geometric block emblem, version, model, provider, workspace, permissions, and wide quick guide', () => {
+describe('condensed startup lockup', () => {
+  it('displays geometric block emblem, version, model, provider, workspace, and permissions without quick guide clutter', () => {
+    vi.stubEnv('TERM_PROGRAM', 'Ghostty')
     const { frame } = mount(120, 40)
     const content = text(frame())
-    for (const value of ['FluxAgent v1.2.3-test', 'runtime-model', 'OpenAI', 'FluxAgent', 'Confirm each action', 'workspace write', 'Quick Guide']) {
+    for (const value of ['KaiLoong Harness v1.2.3-test', 'runtime-model', 'OpenAI', 'FluxAgent', 'Confirm writes', 'workspace write']) {
       expect(content).toContain(value)
     }
-    expect(content).toContain(FLUX_MARK_COMPACT.rows[0]!.trim())
+    expect(content).not.toContain('Quick Guide')
+    expect(content).not.toContain('快捷操作')
+    expect(content).toContain(KAILOONG_MARK_WIDE.rows[0]!.trim())
     expect(content).not.toMatch(/[\u2800-\u28ff]/u)
+  })
+
+  it('aligns all four identity rows beside the K in a 213×52 macOS terminal', () => {
+    vi.stubEnv('TERM_PROGRAM', 'Apple_Terminal')
+    setLocale('zh-CN')
+    const { frame } = mount(213, 52)
+    const lines = frame().lines
+    const start = lines.findIndex(line => line.includes('KaiLoong Harness'))
+    expect(start).toBeGreaterThanOrEqual(0)
+    const labels = ['KaiLoong Harness', 'runtime-model', '/Users/example', '✓']
+    for (const [index, label] of labels.entries()) {
+      const line = lines[start + index]!
+      expect(line).toContain('\x1b[7m')
+      expect(stripAnsi(line).indexOf(label)).toBe(stripAnsi(lines[start]!).indexOf(labels[0]!))
+    }
+    expect(stripAnsi(lines[start + 3]!)).toContain('▂▂  ✓')
   })
 
   it('keeps approval policy distinct from access scope and formats effort glyphs cleanly', () => {
     const ask = permissionBadge({ approvalPolicy: 'ask', capabilityProfile: 'danger-full-access' })
     const full = permissionBadge({ approvalPolicy: 'full', capabilityProfile: 'danger-full-access' })
-    expect(stripAnsi(ask)).toBe('✓ Confirm each action · full access')
+    expect(stripAnsi(ask)).toBe('✓ Confirm writes · full access')
     expect(stripAnsi(full)).toBe('! Full auto · full access')
     expect(reasoningLabel({})).toBe('')
     expect(reasoningLabel({ reasoning: { enabled: false, effort: 'high' } })).toBe('Reasoning off')
@@ -107,7 +127,7 @@ describe('condensed startup lockup & wide quick guide', () => {
   it.each(['en', 'zh-CN'] as const)('adapts cleanly to 40x14 narrow viewport in %s', locale => {
     setLocale(locale)
     const { frame } = mount(40, 14)
-    expect(text(frame())).toContain('FluxAgent v1.2.3-test')
+    expect(text(frame())).toContain('KaiLoong Harness v1.2.3-test')
     expect(text(frame())).toContain('runtime-model')
     expect(text(frame())).toContain(t('identity.approval.ask'))
     expect(frame().cursor).toMatchObject({ row: 11, column: 3 })
@@ -127,7 +147,7 @@ describe('condensed startup lockup & wide quick guide', () => {
     const { app, host, frame } = mount(90, 28)
     const baseline = frame().cursor
     app.write('FIRST_REAL_MESSAGE\r'); tick()
-    expect(text(frame())).toContain('FluxAgent v1.2.3-test')
+    expect(text(frame())).toContain('KaiLoong Harness v1.2.3-test')
     expect(text(frame())).toContain('FIRST_REAL_MESSAGE')
     expect(frame().cursor).toEqual(baseline)
     host.agent({ type: 'stream:delta', text: 'FIRST_REAL_ANSWER' }); tick()

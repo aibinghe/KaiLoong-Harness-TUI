@@ -6,7 +6,7 @@ import { ACTIVE_BACKGROUND, STATUS_REFRESH_MS, applySubagentProgressEvent, forma
 import { answerApprovalRequest, handleApprovalRequestKey, syncApprovalRequestFromAgentEvent } from './approvalDialog.js'
 import { ComposerController } from './composerController.js'
 import { emptyEditor } from './editorModel.js'
-import type { NativeForm } from './forms.js'
+import { DetailForm, type NativeForm } from './forms.js'
 import { InputDecoder } from './input.js'
 import { KeybindingDispatcher } from './keybindingDispatcher.js'
 import { computeScreenGeometry } from './layout.js'
@@ -237,8 +237,16 @@ export class TerminalApp {
     this.notice('error', t('error.prefix', { message: error instanceof Error ? error.message : String(error) }))
   }
   private detail(title: string, text: string): void {
-    this.transcript = appendBlock(this.transcript, { kind: 'detail', title, text })
-    this.compositor.viewport.followTail()
+    this.closeReadingPanels()
+    this.mouse.clear()
+    this.form?.dispose()
+    this.form = new DetailForm(title, text, {
+      onChange: () => this.invalidate(),
+      onClose: () => this.closeForm(),
+      onNotice: (msg: string) => this.notice('success', msg),
+      onCopy: (copied: string) => this.copyTextToClipboards(copied, 'copy'),
+    })
+    this.invalidate()
   }
 
   private onHostEvent(event: HostEvent): void {
@@ -313,9 +321,9 @@ export class TerminalApp {
         this.countBackground()
         this.request = null
         this.compositor.resetForConversation()
-        if (event.reason !== 'rewound') {
+        if (event.reason === 'new' || event.reason === 'switched') {
           this.notice('info', event.reason === 'new' ? t('conversation.new') : t('conversation.switched', { title: event.title || t('resume.untitled') }))
-        } else if (!this.suppressRewindEventNotice) {
+        } else if (event.reason === 'rewound' && !this.suppressRewindEventNotice) {
           this.notice('warning', t('rewind.done'))
         }
         break
@@ -414,7 +422,7 @@ export class TerminalApp {
       onCopy: (text: string) => this.copyTextToClipboards(text, 'copy'),
       onSetup: () => this.openForm('setup'),
       onDetail: (title: string, text: string) => this.detail(title, text),
-      onRewind: (turnId: string, mode?: RewindMode) => this.rewind(turnId, mode),
+      onRewind: (turnId: string, mode?: RewindMode, previewId?: string) => this.rewind(turnId, mode, previewId),
     }, subAgentsTab)
     this.invalidate()
   }
@@ -495,13 +503,11 @@ export class TerminalApp {
     if (accepted) this.composer.recordAcceptedSubmit(value)
   }
 
-  private rewind(turnId: string, mode: RewindMode = 'conversation'): void {
+  private rewind(turnId: string, mode: RewindMode = 'conversation', previewId?: string): void {
     try {
       const host = this.options.host
       this.suppressRewindEventNotice = true
-      const result = typeof host.rewindWithOptions === 'function'
-        ? host.rewindWithOptions(turnId, mode)
-        : { mode: 'conversation' as const, prompt: host.rewindTo(turnId), restoredFiles: [], skippedFiles: [] }
+      const result = host.rewindWithOptions(turnId, mode, previewId)
       if (result.mode === 'both' || result.mode === 'conversation') this.composer.restoreRewindPrompt(result.prompt ?? '')
       if (result.mode === 'both') this.notice('success', t('rewind.doneBoth', { count: result.restoredFiles.length }))
       else if (result.mode === 'code') this.notice('success', t('rewind.doneCode', { count: result.restoredFiles.length }))

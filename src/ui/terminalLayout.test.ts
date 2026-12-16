@@ -183,7 +183,7 @@ describe('open dual-rule composer, glimmer activity, trays & approval safety', (
     vi.advanceTimersByTime(500)
     expect(text(frame()).split('\n').find(line => line.includes('Responding…'))).toBe(staticIndicator)
     vi.advanceTimersByTime(600)
-    expect(text(frame())).toContain('Responding… (1s')
+    expect(text(frame())).toContain('Responding…  1s')
   })
 
   it('preserves draft & cursor across `?` shortcuts, `Ctrl+S` stash, `Ctrl+R` search, and `Alt+O` reader', () => {
@@ -334,8 +334,8 @@ describe('open dual-rule composer, glimmer activity, trays & approval safety', (
     app.write('go\r'); tick()
     host.agent({ type: 'subagent:start', agentId: 'a1', agentType: 'explorer', label: 'scan-repo', objective: 'Scan' })
     host.agent({ type: 'subagent:progress', agentId: 'a1', agentType: 'explorer', label: 'scan-repo', event: { type: 'turn_start', turn: 2, maxTurns: 8 } })
-    host.agent({ type: 'subagent:progress', agentId: 'a1', agentType: 'explorer', label: 'scan-repo', event: { type: 'tool_call', toolCallId: 't1', tool: 'search_files', args: {}, turn: 2 } }); tick()
-    expect(text(frame())).toMatch(/◇ \S+ scan-repo · turn 2 · search_files/)
+    host.agent({ type: 'subagent:progress', agentId: 'a1', agentType: 'explorer', label: 'scan-repo', event: { type: 'tool_call', toolCallId: 't1', tool: 'code_navigation', args: {}, turn: 2 } }); tick()
+    expect(text(frame())).toMatch(/◇ \S+ scan-repo · turn 2 · code_navigation/)
 
     host.queued = { text: 'Queued draft item', options: {} }
     host.emit({ type: 'queue', count: 1, latest: host.queued.text }); tick()
@@ -458,16 +458,21 @@ describe('open dual-rule composer, glimmer activity, trays & approval safety', (
     app.write('/effort high\r'); tick()
     expect(latest()).toContain('layout-model ●')
 
-    // /context renders visual block matrix
+    // /context opens dedicated inspection overlay (Esc exits without polluting transcript)
     app.write('/context\r'); tick()
     expect(latest()).toContain('Context window composition')
-    expect(latest()).toContain('■')
+    expect(latest()).toContain('█')
     expect(latest()).toContain('System & Memory')
+    expect(latest()).toContain('Esc / q close')
+    app.write('\x1b'); tick(); tick()
+    expect(latest()).not.toContain('Context window composition')
 
-    // /doctor renders diagnostics
+    // /doctor opens diagnostics overlay
     app.write('/doctor\r'); tick()
-    expect(latest()).toContain('FluxAgent diagnostics')
+    expect(latest()).toContain('KaiLoong Harness diagnostics')
     expect(latest()).toContain('Terminal Engine')
+    app.write('\x1b'); tick(); tick()
+    expect(latest()).not.toContain('KaiLoong Harness diagnostics')
 
     // /diff opens interactive workspace diff viewer pane
     app.write('/diff\r')

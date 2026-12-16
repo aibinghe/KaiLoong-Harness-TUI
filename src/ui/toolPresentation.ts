@@ -7,38 +7,22 @@ import { MUTATING_FILE_TOOLS } from '../host/toolNames'
 import { formatByteSize } from './format'
 
 const VERBS: Record<string, string> = {
+  tool_search: '查找工具', call_tool: '调用工具', agent: '子代理', tasks: '任务', terminal: '终端', web: '网络', memory: '记忆',
   read_file: '读取', read_tool_result: '读取输出', write_file: '写入', edit_file: '编辑',
-  multi_edit: '编辑', apply_patch: '应用补丁', delete_file: '删除', list_directory: '列出', search_files: '查找文件',
-  search_content: '搜索', code_navigation: '代码导航', web_search: '搜索网页', web_fetch: '获取网页',
-  run_command: '执行', read_terminal: '读取终端', write_terminal: '写入终端', kill_terminal: '结束终端',
-  list_terminals: '列出终端', git_status: 'Git 状态', git_diff: 'Git diff', git_log: 'Git 日志', git_show: 'Git 查看',
-  git_stage: 'Git 暂存', git_commit: 'Git 提交', git_restore: 'Git 恢复', git_revert: 'Git 回滚',
-  git_create_branch: 'Git 新建分支', git_switch_branch: 'Git 切换分支', git_stash: 'Git stash', git_push: 'Git 推送',
-  create_tasks: '创建任务', update_task: '更新任务', list_tasks: '列出任务', remember: '记住', forget: '忘记',
-  spawn_agent: '启动子代理', wait_agents: '等待子代理', use_skill: '使用技能',
-  swarm_plan: '规划集群', swarm_status: '集群状态', swarm_claim: '认领任务', swarm_complete: '完成集群任务', swarm_message: '集群通信',
+  apply_patch: '应用补丁', code_navigation: '代码导航', run_command: '执行', use_skill: '使用技能', ask_user: '询问',
 }
 
 const VERBS_EN: Record<string, string> = {
-  read_file: 'Read', write_file: 'Write', edit_file: 'Update', multi_edit: 'Update',
-  apply_patch: 'Patch', delete_file: 'Delete', list_directory: 'List', search_files: 'Glob', search_content: 'Search',
-  code_navigation: 'Navigate',
-  web_search: 'WebSearch', web_fetch: 'Fetch', run_command: 'Bash',
+  tool_search: 'Find tool', call_tool: 'Call tool', agent: 'Agent', tasks: 'Tasks', terminal: 'Terminal',
+  web: 'Web', memory: 'Memory', use_skill: 'Skill', ask_user: 'Ask',
+  read_file: 'Read', read_tool_result: 'Read output', write_file: 'Write', edit_file: 'Update',
+  apply_patch: 'Patch', code_navigation: 'Navigate', run_command: 'Bash',
 }
 
-const HIDDEN_TOOLS = new Set(['set_response_mode', 'ask_user', 'notify_user', 'present_workflow'])
-const EXPLORATION_TOOLS = new Set([
-  'read_file', 'read_tool_result', 'search_content', 'search_files', 'list_directory', 'code_navigation',
-  'git_status', 'git_diff', 'git_log', 'git_show', 'list_tasks', 'list_terminals',
-])
+// Host protocol events belong to their dedicated interactive surfaces.
+const HIDDEN_TOOLS = new Set(['ask_user', 'set_response_mode', 'notify_user', 'present_workflow'])
 const INLINE_METADATA_TOOLS = new Set([
-  'read_file', 'read_tool_result', 'list_directory', 'search_files', 'search_content',
-  'code_navigation', 'web_search', 'web_fetch',
-  'create_tasks', 'update_task', 'list_tasks',
-  'remember', 'forget', 'use_skill',
-  'spawn_agent', 'wait_agents', 'kill_terminal', 'list_terminals',
-  'git_stage', 'git_commit', 'git_restore', 'git_revert',
-  'git_create_branch', 'git_switch_branch', 'git_stash', 'git_push',
+  'read_file', 'read_tool_result', 'code_navigation', 'tool_search', 'web', 'use_skill', 'tasks', 'memory', 'agent',
 ])
 
 export type ExplorationCategory = 'read' | 'search' | 'list' | 'inspect'
@@ -50,10 +34,11 @@ function stripShellOuterWrapper(rawCommand: string): string {
 }
 
 export function classifyExplorationCall(call: ToolCall): ExplorationCategory | null {
-  if (call.name === 'read_file' || call.name === 'read_tool_result') return 'read'
-  if (call.name === 'search_content' || call.name === 'search_files' || call.name === 'code_navigation') return 'search'
-  if (call.name === 'list_directory') return 'list'
-  if (EXPLORATION_TOOLS.has(call.name)) return 'inspect'
+  if (call.name === 'tool_search' || (call.name === 'web' && call.arguments.action === 'search')) return 'search'
+  if (['terminal', 'tasks', 'memory', 'agent'].includes(call.name) && call.arguments.action === 'list') return 'list'
+  if (call.name === 'read_file') return 'read'
+  if (call.name === 'read_tool_result' || (call.name === 'web' && call.arguments.action === 'fetch')) return 'inspect'
+  if (call.name === 'code_navigation') return 'search'
   return null
 }
 
@@ -120,7 +105,7 @@ export function compactExplorationTarget(call: ToolCall, workspacePath?: string)
     return oneLine(compactShellHeaderTarget(stringArg(call, 'command') ?? '').head, 56)
   }
   const raw = toolTarget(call, workspacePath)
-  return call.name === 'search_content' && raw ? `"${oneLine(raw, 48)}"` : compactPathMiddle(raw, 54)
+  return compactPathMiddle(raw, 54)
 }
 
 /** Keeps collapsed shell execution headers to line 1 only (never flattening multiline heredocs onto row 1). */
@@ -134,7 +119,6 @@ export function compactShellHeaderTarget(rawCommand: string): { head: string; ex
 
 const PATH_TARGET_TOOLS: ReadonlySet<string> = new Set([
   'read_file',
-  'list_directory',
   'code_navigation',
   ...MUTATING_FILE_TOOLS,
 ])
@@ -143,12 +127,15 @@ export function toolTarget(call: ToolCall, workspacePath?: string): string {
   if (call.name === 'run_command') {
     return stringArg(call, 'command', 'display_title') ?? ''
   }
-  if (call.name === 'search_content' || call.name === 'search_files') {
-    const pattern = stringArg(call, 'pattern', 'query')
-    const rawScope = stringArg(call, 'path')
-    const scope = rawScope ? compactPathMiddle(formatDisplayPath(rawScope, workspacePath), 44) : undefined
-    if (pattern) return scope && scope !== '.' ? `${pattern} · ${scope}` : pattern
+  if (call.name === 'read_tool_result') return stringArg(call, 'source_id') ?? ''
+  if (['agent', 'tasks', 'terminal', 'web', 'memory'].includes(call.name)) {
+    const action = stringArg(call, 'action')
+    if (action === 'list') return (english() ? VERBS_EN : VERBS)[call.name]!
+    const target = stringArg(call, 'objective', 'query', 'urls', 'agent_id', 'agent_ids', 'terminal_id', 'task_id', 'id', 'conversation_id')
+    const count = Array.isArray(call.arguments.tasks) ? String(call.arguments.tasks.length) : undefined
+    return [action, target ?? count].filter(Boolean).join(' · ')
   }
+  if (call.name === 'use_skill') return stringArg(call, 'skill') ?? ''
   const pathVal = stringArg(call, 'path')
   if (pathVal && PATH_TARGET_TOOLS.has(call.name)) {
     return compactPathMiddle(formatDisplayPath(pathVal, workspacePath), 64)
@@ -159,7 +146,6 @@ export function toolTarget(call: ToolCall, workspacePath?: string): string {
 export function toolTitle(call: ToolCall, workspacePath?: string): { verb: string; target: string } {
   const verb = (english() ? VERBS_EN[call.name] : VERBS[call.name]) ?? call.name.replace(/^mcp__/, '').replace(/__/g, ' · ')
   const target = toolTarget(call, workspacePath)
-  if (call.name === 'search_content' && target) return { verb, target: `"${oneLine(target, 64)}"` }
   return { verb, target: oneLine(target) }
 }
 
@@ -226,18 +212,14 @@ export function toolResultSummary(call: ToolCall, result: ToolResult): { text: s
     const base = (english() ? `Read ${lines} lines` : `读取了 ${lines} 行`) + rangeTag + qualifier
     return { text: outBytes >= 1024 ? `${base} · ${formatByteSize(outBytes)}` : base, tone: 'muted' }
   }
-  if (['search_content', 'search_files', 'list_directory', 'code_navigation'].includes(call.name)) {
-    const known = retrieval?.total ?? retrieval?.resources.length ?? countLines(result.output)
-    const qualifier = retrieval && !retrieval.totalIsExact ? (english() ? 'at least ' : '至少 ') : ''
-    const zhPrefix = qualifier || ' '
-    const label = call.name === 'list_directory' ? (english() ? `Listed ${qualifier}${known} entries` : `列出了${zhPrefix}${known} 项`)
-      : call.name === 'search_content' ? (english() ? `Found ${qualifier}${known} matches` : `找到了${zhPrefix}${known} 处匹配`)
-      : (english() ? `Found ${qualifier}${known} files` : `找到了${zhPrefix}${known} 个文件`)
-    const fileSet = call.name === 'search_content' && retrieval?.resources.length
-      ? new Set(retrieval.resources.map(r => r.path).filter(Boolean)).size
-      : 0
-    const fileSpan = fileSet > 1 ? (english() ? ` · ${fileSet} files` : ` · ${fileSet} 个文件`) : ''
-    return { text: label + fileSpan, tone: 'muted' }
+  if (call.name === 'code_navigation') {
+    const n = retrieval?.total ?? retrieval?.resources.length
+    const plus = retrieval && !retrieval.totalIsExact ? '+' : ''
+    if (n !== undefined) return { text: english() ? `${n}${plus} locations` : `${n}${plus} 处位置`, tone: 'muted' }
+  }
+  if (result.data?.kind === 'items') {
+    const count = result.data.items.length
+    return { text: english() ? `${count} ${count === 1 ? 'item' : 'items'}` : `${count} 项`, tone: 'muted' }
   }
   if (result.data?.kind === 'web_search') return { text: english() ? `Found ${result.data.response.results.length} sources` : `找到了 ${result.data.response.results.length} 个来源`, tone: 'muted' }
   return { text: oneLine(result.output.split('\n')[0] ?? '', 80), tone: 'muted' }
@@ -426,29 +408,11 @@ export function toolInlineBadge(call: ToolCall, result: ToolResult): string {
       ? (english() ? `${totalLines} ${totalLines === 1 ? 'line' : 'lines'}` : `${totalLines} 行`)
       : ''
   }
-  if (['list_directory', 'search_files', 'search_content', 'code_navigation'].includes(call.name)) {
-    const known = retrieval?.total ?? retrieval?.resources.length ?? countLines(result.output)
-    const plus = retrieval && !retrieval.totalIsExact ? '+' : ''
-    if (call.name === 'list_directory') {
-      return english() ? `${known}${plus} ${known === 1 && !plus ? 'entry' : 'entries'}` : `${known}${plus} 项`
-    }
-    if (call.name === 'search_content') {
-      const fileSet = retrieval?.resources.length
-        ? new Set(retrieval.resources.map(r => r.path).filter(Boolean)).size
-        : 0
-      const fileSpan = fileSet > 1 ? (english() ? ` in ${fileSet} files` : ` · ${fileSet} 个文件`) : ''
-      return (english() ? `${known}${plus} ${known === 1 && !plus ? 'match' : 'matches'}` : `${known}${plus} 处匹配`) + fileSpan
-    }
-    if (call.name === 'code_navigation') {
-      return english() ? `${known}${plus} ${known === 1 && !plus ? 'symbol' : 'symbols'}` : `${known}${plus} 处符号`
-    }
-    return english() ? `${known}${plus} ${known === 1 && !plus ? 'file' : 'files'}` : `${known}${plus} 个文件`
-  }
   if (result.data?.kind === 'web_search') {
     const n = result.data.response.results.length
     return english() ? `${n} ${n === 1 ? 'source' : 'sources'}` : `${n} 个来源`
   }
-  if (call.name === 'web_fetch') {
+  if (result.data?.kind === 'web_fetch') {
     const bytes = result.output ? Buffer.byteLength(result.output, 'utf8') : 0
     return bytes > 0 ? formatByteSize(bytes) : (english() ? 'done' : '完成')
   }

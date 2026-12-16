@@ -52,5 +52,5 @@ jobs:
           if gh release view "$TAG" --repo "${GITHUB_REPOSITORY}" >/dev/null 2>&1; then
             gh release upload "$TAG" dist-release/fluxagent-tui.tar.gz dist-release/fluxagent-tui-${TAG}.tar.gz dist-release/SHA256SUMS.txt --clobber --repo "${GITHUB_REPOSITORY}"
           else
-            gh release create "$TAG" dist-release/fluxagent-tui.tar.gz dist-release/fluxagent-tui-${TAG}.tar.gz dist-release/SHA256SUMS.txt --title "FluxAgent TUI ${TAG}" --generate-notes --repo "${GITHUB_REPOSITORY}"
+            gh release create "$TAG" dist-release/fluxagent-tui.tar.gz dist-release/fluxagent-tui-${TAG}.tar.gz dist-release/SHA256SUMS.txt --title "KaiLoong Harness ${TAG}" --generate-notes --repo "${GITHUB_REPOSITORY}"
           fi

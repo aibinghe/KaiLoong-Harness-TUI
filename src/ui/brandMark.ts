@@ -1,8 +1,4 @@
-/**
- * Crisp geometric Unicode block emblem for FluxAgent (`apps/desktop/build/brand/mark-transparent.png`).
- * Uses pure Unicode Block Elements (`U+2580..U+259F`) — never Braille dots — so every
- * terminal font renders sharp, gap-free diagonal planes.
- */
+import { effectiveColorLevel, theme } from './theme.js'
 
 export interface BrandMark {
   readonly width: number
@@ -10,24 +6,37 @@ export interface BrandMark {
   readonly rows: readonly string[]
 }
 
-export type BrandMarkVariant = 'compact' | 'tight'
+export type BrandMarkVariant = 'wide' | 'compact' | 'tight'
 
-export const FLUX_MARK_COMPACT: BrandMark = Object.freeze({
-  width: 8,
-  height: 3,
+// The diagonal advances by half a cell. The cursor sits below the K's lower arm.
+export const KAILOONG_MARK_WIDE: BrandMark = Object.freeze({
+  width: 11,
+  height: 4,
   rows: Object.freeze([
-    ' ▗▄▄▄▄▀ ',
-    ' ▐▛▀▗▟▌ ',
-    '▗▞▘ ▀▀▘ ',
+    '██   ▄███  ',
+    '██ ▄███    ',
+    '██████     ',
+    '██   ███ ▂▂',
   ]),
 })
 
-export const FLUX_MARK_TIGHT: BrandMark = Object.freeze({
-  width: 6,
-  height: 2,
+export const KAILOONG_MARK_COMPACT: BrandMark = Object.freeze({
+  width: 9,
+  height: 3,
   rows: Object.freeze([
-    '▗▄▄▄▀ ',
-    '▞▀ ▀▀▘',
+    '██  ██   ',
+    '█████    ',
+    '██  ██ ▂▂',
+  ]),
+})
+
+export const KAILOONG_MARK_TIGHT: BrandMark = Object.freeze({
+  width: 6,
+  height: 3,
+  rows: Object.freeze([
+    '█  █  ',
+    '███   ',
+    '█  █ ▂',
   ]),
 })
 
@@ -38,8 +47,9 @@ export interface BrandMarkOptions {
 }
 
 const MARKS: Readonly<Record<BrandMarkVariant, BrandMark>> = Object.freeze({
-  compact: FLUX_MARK_COMPACT,
-  tight: FLUX_MARK_TIGHT,
+  wide: KAILOONG_MARK_WIDE,
+  compact: KAILOONG_MARK_COMPACT,
+  tight: KAILOONG_MARK_TIGHT,
 })
 
 const EMPTY: readonly string[] = Object.freeze([])
@@ -50,4 +60,15 @@ export function brandMark(options: BrandMarkOptions = {}): readonly string[] {
   const rows = options.maxRows ?? Infinity
   if (Number.isNaN(columns) || Number.isNaN(rows) || columns < mark.width || rows < mark.height) return EMPTY
   return mark.rows
+}
+
+export function paintBrandMark(mark: BrandMark): string[] {
+  // Terminal.app leaves gaps between full blocks. Reverse video fills the line
+  // spacing too. Keep actual glyphs when ANSI is disabled.
+  const fillCells = process.env.TERM_PROGRAM === 'Apple_Terminal' && effectiveColorLevel() > 0
+  return mark.rows.map(row => row.replace(/█+|▄+|▂+/gu, run => {
+    if (run[0] === '▂') return theme.brand(run)
+    if (fillCells && run[0] === '█') return theme.inverse(' '.repeat(run.length))
+    return theme.heading(run)
+  }))
 }

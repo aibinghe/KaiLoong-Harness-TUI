@@ -1,4 +1,4 @@
-# FluxAgent native terminal engine
+# KaiLoong Harness native terminal engine
 
 This directory contains the terminal surface implementation. It does not depend
 on Ink or React. The application supplies an immutable frame; the renderer owns

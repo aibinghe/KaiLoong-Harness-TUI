@@ -13,24 +13,17 @@ export type ActivityPhase =
   | 'stopping'
 
 /**
- * 12-frame ping-pong starburst sequence (`120ms`/step, `1440ms` full cycle),
- * holding endpoints for 2 frames so the pulse breathes naturally.
+ * Smooth 10-frame Braille orbital spinner (`80ms`/step, `800ms` full cycle),
+ * crisp and zero-jitter across macOS Terminal, Ghostty, iTerm2, and WezTerm.
  */
-const DARWIN_BASE = ['·', '✢', '✳', '✶', '✻', '✽'] as const
-const SAFE_BASE = ['·', '✢', '*', '✶', '✻', '*'] as const
+const BRAILLE_FRAMES = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'] as const
 
-function baseCharacters(env: NodeJS.ProcessEnv = process.env): readonly string[] {
-  if (env.TERM === 'xterm-ghostty') return SAFE_BASE
-  return process.platform === 'darwin' ? DARWIN_BASE : SAFE_BASE
-}
-
-export function spinnerFrames(env: NodeJS.ProcessEnv = process.env): readonly string[] {
-  const base = baseCharacters(env)
-  return [...base, ...[...base].reverse()]
+export function spinnerFrames(_env: NodeJS.ProcessEnv = process.env): readonly string[] {
+  return BRAILLE_FRAMES
 }
 
 export const ANIMATION_TICK_MS = 50
-const SPINNER_STEP_MS = 120
+const SPINNER_STEP_MS = 80
 const TOOL_BLINK_MS = 600
 const STALL_THRESHOLD_MS = 3_500
 
@@ -46,6 +39,8 @@ export function activityGlyph(
   const frames = spinnerFrames(options.env)
   const frame = frames[Math.max(0, Math.floor(elapsedMs / SPINNER_STEP_MS)) % frames.length]!
   if (options.stalled) return theme.warning(frame)
+  if (phase === 'thinking') return theme.agent(frame)
+  if (phase === 'responding') return theme.plan(frame)
   if (phase === 'compacting') return theme.focus(frame)
   return theme.brand(frame)
 }
@@ -74,9 +69,15 @@ export function shimmerLabel(
   if (!text) return ''
   if (phase === 'waiting' || phase === 'paused' || phase === 'stopping') return theme.warning(text)
   const palette = activePalette()
-  const baseColor: RGB = phase === 'compacting' ? palette.focus : palette.brand
-  const peakColor: RGB = phase === 'compacting' ? palette.focusShimmer : palette.brandShimmer
-  const fallback = phase === 'compacting' ? chalk.cyan : chalk.cyan
+  const baseColor: RGB = phase === 'thinking'
+    ? palette.agent
+    : phase === 'responding'
+      ? palette.plan
+      : phase === 'compacting'
+        ? palette.focus
+        : palette.brand
+  const peakColor: RGB = phase === 'thinking' || phase === 'compacting' ? palette.focusShimmer : palette.brandShimmer
+  const fallback = phase === 'thinking' ? chalk.magenta : chalk.cyan
 
   const stallMs = options.stallMs ?? 0
   if (stallMs >= STALL_THRESHOLD_MS) {

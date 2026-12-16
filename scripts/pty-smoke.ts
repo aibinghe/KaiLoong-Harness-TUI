@@ -256,7 +256,7 @@ try {
     check(`startup ${width}x${height} uses crisp block geometry with zero Braille smudge`, !/[\u2800-\u28ff]/u.test(viewport()))
     if (width === 213) {
       check('wide startup displays the real product version', viewport().includes(productVersion))
-      check('wide startup displays crisp geometric block emblem and quick guide', /[\u2580-\u259f]/u.test(visibleLines().slice(0, 6).join('')) && viewport().includes('快捷操作'))
+      check('wide startup displays geometric block emblem and shortcut hint', /[\u2580-\u259f]/u.test(visibleLines().slice(0, 6).join('')) && viewport().includes('快捷键'))
     }
     capture(`startup-${width}x${height}`)
   }
@@ -277,7 +277,7 @@ try {
   await waitFor('multiline draft cleared', text => text.includes(t('input.placeholder')))
   const fixed = geometry()
 
-  const command = 'printf "pty-output-%02d\\n" 1 2 3 4 5 6 7 8'
+  const command = 'printf "pty-output-%02d\\n" 1 2 3 4 5 6 7 8 | tee approved-output.txt'
   provider.enqueue(
     { thinking: '先读一下文件。', toolCalls: [{ name: 'read_file', arguments: { path: 'notes.txt' } }] },
     { toolCalls: [{ name: 'run_command', arguments: { command } }] },
@@ -292,6 +292,7 @@ try {
   await key('\r')
 
   await waitFor('approval request', text => text.includes('需要你的批准'))
+  check('command has not executed before approval', !existsSync(join(workspace, 'approved-output.txt')))
   check('approval shows exact command subject', viewport().includes('$ printf'))
   check('read summary remains alongside approval', /读取[^\n]*notes\.txt[\s\S]{0,120}2\s*行/.test(viewport()))
   check('approval replaces the idle composer', !viewport().includes(t('input.locked')) && !viewport().includes(t('input.placeholder')))
@@ -321,6 +322,7 @@ try {
   check('tool completion preserves composer', sameGeometry(geometry(), fixed))
   check('markdown markers render correctly', viewport().includes('• 第一项') && !viewport().includes('**alpha**'))
   check('final answer appears once', viewport().split('文件里有 alpha 和 beta。').length - 1 === 1)
+  check('approved command writes only after confirmation', existsSync(join(workspace, 'approved-output.txt')))
   check('answered approval disappears', !viewport().includes('需要你的批准'))
   check('collapsed output is bounded', viewport().includes('pty-output-01') && !viewport().includes('pty-output-08'))
   check('collapsed output omits verbose stdout labels and runtime log paths', !viewport().includes('标准输出') && !viewport().includes('runtime_shell_'))
@@ -359,7 +361,7 @@ try {
   capture('matrix-error-result')
 
   provider.enqueue(
-    { toolCalls: [{ name: 'edit_file', arguments: { path: 'notes.txt', old_content: 'alpha', new_content: 'alpha refined\nnew evidence line' } }] },
+    { toolCalls: [{ name: 'edit_file', arguments: { path: 'notes.txt', edits: [{ old_text: 'alpha', new_text: 'alpha refined\nnew evidence line' }] } }] },
     { text: 'DIFF-FINAL 文件修改已完成。', delayMs: 5 },
   )
   await send('修改 notes.txt 并展示变更')
@@ -371,16 +373,32 @@ try {
   capture('matrix-diff-result')
 
   const longAnswer = Array.from({ length: 70 }, (_, index) => `stream-row-${String(index + 1).padStart(3, '0')} 阅读锚点内容 stays stable.`).join('\n\n') + '\n\nSTREAM-FINAL-DONE'
-  provider.enqueue({ text: longAnswer, delayMs: 12 })
-  await send('生成长内容来验证阅读锚点')
-  await waitFor('long stream is scrollable', text => text.includes('stream-row-030') && !text.includes('STREAM-FINAL-DONE'))
-  await key('\x1b[5~')
-  const reading = visibleLines().slice(2, fixed.upper - 1).join('\n')
-  const receivedBefore = raw.length
-  capture('09-reading-paused')
-  await sleep(650)
-  await drain()
-  check('PageUp freezes reading while new tokens arrive', raw.length > receivedBefore && visibleLines().slice(2, fixed.upper - 1).join('\n') === reading)
+  // Hold the provider while PageUp is processed. A loaded runner may otherwise
+  // paint several viewports in one frame and never expose the anchor to xterm.
+  const anchor = longAnswer.indexOf('stream-row-033')
+  const later = longAnswer.indexOf('stream-row-046')
+  let release!: () => void
+  const paused = new Promise<void>(resolve => { release = resolve })
+  let sent = 0
+  provider.enqueue({ text: longAnswer, delayMs: 12, onTextChunk: length => {
+    const previous = sent
+    sent = length
+    if (previous < anchor && sent >= anchor) return paused
+  } })
+  try {
+    await send('生成长内容来验证阅读锚点')
+    await waitFor('long stream is scrollable', text => sent >= anchor && text.includes('stream-row-030') && !text.includes('STREAM-FINAL-DONE'))
+    await key('\x1b[5~')
+    await waitFor('PageUp moved away from the live tail', text => text.includes('stream-row-') && !text.includes('stream-row-030'))
+    const reading = visibleLines().slice(2, fixed.upper - 1).join('\n')
+    const receivedBefore = raw.length
+    capture('09-reading-paused')
+    release()
+    await waitFor('new stream rows after PageUp', () => sent >= later && raw.length > receivedBefore)
+    check('PageUp freezes reading while new tokens arrive', visibleLines().slice(2, fixed.upper - 1).join('\n') === reading)
+  } finally {
+    release()
+  }
   check('streaming leaves composer anchored', sameGeometry(geometry(), fixed))
   await key('\x1b[1;5F')
   await waitFor('Ctrl+End follows final output', text => text.includes('STREAM-FINAL-DONE') && !activity(), 30_000)
@@ -424,10 +442,10 @@ try {
       ],
     },
     {
-      thinking: '继续检索关键字并列出当前目录。',
+      thinking: '继续检索可用工具。',
       toolCalls: [
-        { name: 'search_content', arguments: { pattern: 'alpha' } },
-        { name: 'list_directory', arguments: { path: '.' } },
+        { name: 'tool_search', arguments: { query: 'code_navigation' } },
+        { name: 'tool_search', arguments: { query: 'apply_patch' } },
       ],
     },
     { thinking: '汇总探索结论。', text: 'EXPLORE-ROLLUP-DONE', delayMs: 4 },
@@ -436,23 +454,23 @@ try {
   await waitFor('exploration rollup result', text => text.includes('EXPLORE-ROLLUP-DONE') && !activity())
   check(
     'multi-round exploration tools roll up across thinking steps into a quiet 1-line summary separated by blank rows',
-    /[⏺●]\s+已探索\s+·\s+读取\s+1\s+个文件，搜索\s+1\s+处，列出\s+1\s+个目录/.test(viewport()) && !viewport().includes('ctrl+o 展开'),
+    /[✔⏺●]\s+已探索\s+·\s+读取\s+1\s+个文件，搜索\s+2\s+处/.test(viewport()) && !viewport().includes('ctrl+o 展开'),
   )
   capture('matrix-exploration-rollup')
   await key('\x0f')
-  await waitFor('expanded exploration rollup', text => text.includes('读取 notes.txt') && text.includes('搜索 "alpha"'))
-  check('Ctrl+O expands quiet exploration rollup in-place', viewport().includes('读取 notes.txt') && viewport().includes('搜索 "alpha"'))
+  await waitFor('expanded exploration rollup', text => text.includes('读取 notes.txt') && text.includes('查找工具 code_navigation'))
+  check('Ctrl+O expands quiet exploration rollup in-place', viewport().includes('读取 notes.txt') && viewport().includes('查找工具 code_navigation'))
   capture('matrix-exploration-expanded')
   await key('\x0f')
-  await waitFor('collapsed exploration rollup again', text => !text.includes('搜索 "alpha"') && text.includes('已探索 · 读取 1 个文件'))
+  await waitFor('collapsed exploration rollup again', text => !text.includes('查找工具 code_navigation') && text.includes('已探索 · 读取 1 个文件'))
   await key('\x1b')
 
   const rawBeforeAnsi = raw.length
   provider.enqueue({ text: 'SAFE-ANSI-START\x1b[2J\x1b[?1049l\x1b]8;;https://example.invalid\x07链接\x1b]8;;\x07 SAFE-ANSI-END', delayMs: 4 })
   await send('验证不可信终端控制字符')
   await waitFor('sanitized model output', text => text.includes('SAFE-ANSI-END') && !activity())
-  const ansiOutput = new Set(raw.slice(rawBeforeAnsi))
-  check('model cannot emit clear-screen, alternate-exit or OSC', !ansiOutput.has('\x1b[2J') && !ansiOutput.has('\x1b[?1049l') && !ansiOutput.has('\x1b]8'))
+  const ansiOutput = raw.slice(rawBeforeAnsi)
+  check('model cannot emit clear-screen, alternate-exit or OSC', !ansiOutput.includes('\x1b[2J') && !ansiOutput.includes('\x1b[?1049l') && !ansiOutput.includes('\x1b]8'))
   check('sanitized model text stays visible', viewport().includes('SAFE-ANSI-START') && terminal.buffer.active.type === 'alternate')
   capture('13-safe-ansi')
 
@@ -463,7 +481,7 @@ try {
   await send('请求一个需要拒绝的命令')
   await waitFor('deny approval request', text => text.includes('需要你的批准'))
   await key('4')
-  await waitFor('deny reason editor', text => text.includes('告诉 FluxAgent 原因'))
+  await waitFor('deny reason editor', text => text.includes('告诉 KaiLoong 原因'))
   await send('PTY 拒绝理由')
   await waitFor('denied run completion', text => text.includes('DENY-FINAL') && !activity())
   check('denied command never executes', !existsSync(join(workspace, 'should-not-exist.txt')))
@@ -499,19 +517,18 @@ try {
   }
   await resize(90, 30)
   await key('\x1b[1;5F')
-  await send('/vibe')
-  await key('\x1b[1;5F')
-  const vibeNotice = t('mode.changed', { mode: t('status.mode.vibe') })
-  await waitFor('mode-change notice', text => text.includes(vibeNotice))
+  await key('\x1b')
+  await send('/permissions ask')
+  await waitFor('approval policy notice', text => text.includes('审批策略已改为') && text.includes('保存为默认'))
   for (const [width, height] of [[90, 30], [80, 24], [40, 14]]) {
     await resize(width!, height!)
     await key('\x1b[1;5F')
-    capture(`matrix-notice-vibe-left-${width}x${height}`)
+    capture(`matrix-notice-permissions-left-${width}x${height}`)
   }
 
   // Create a second multi-turn session starting with "你好" to verify multi-row aligned table & topicHint disambiguation at 213x51!
   await resize(90, 30)
-  provider.enqueue({ text: '你好，我是 FluxAgent。有什么需要我做的？', delayMs: 2 })
+  provider.enqueue({ text: '你好，我是 KaiLoong。有什么需要我做的？', delayMs: 2 })
   await send('你好')
   await waitFor('greeting reply', text => text.includes('有什么需要我做的') && !activity())
   provider.enqueue({ text: '已完成安全与渲染检查。', delayMs: 2 })
@@ -623,9 +640,10 @@ try {
   check('/effort updates active reasoning badge on status bar', viewport().includes('fake-model ●'))
 
   await send('/context')
-  await waitFor('context window matrix', text => text.includes('上下文窗口构成') && text.includes('■'))
-  check('/context renders visual block matrix', viewport().includes('系统与项目规则') && viewport().includes('■'))
+  await waitFor('context window usage bar', text => text.includes('上下文窗口构成') && text.includes('█'))
+  check('/context renders visual block usage bar', viewport().includes('系统与项目规则') && viewport().includes('█'))
   capture('matrix-context-viz')
+  await key('\x1b')
 
   execFileSync('git', ['init'], { cwd: workspace, stdio: 'ignore' })
   execFileSync('git', ['add', 'notes.txt'], { cwd: workspace, stdio: 'ignore' })
@@ -634,9 +652,10 @@ try {
   writeFileSync(join(workspace, 'wave3.ts'), 'export const speed = "fast";\n')
 
   await send('/doctor')
-  await waitFor('doctor report', text => text.includes('FluxAgent 环境自检') && text.includes('终端渲染层'))
+  await waitFor('doctor report', text => text.includes('KaiLoong Harness 环境自检') && text.includes('终端渲染层'))
   check('/doctor reports live model, git and terminal engine capabilities', viewport().includes('24-bit Truecolor'))
   capture('matrix-doctor')
+  await key('\x1b')
 
   await send('/diff')
   await waitFor('workspace diff pane', text => text.includes('工作区变更') && text.includes('notes.txt') && text.includes('wave3 diff line'))
@@ -714,11 +733,11 @@ try {
   writeFileSync(join(artifacts, 'terminal-output.json'), JSON.stringify(raw.replaceAll('pty-secret-key', '[redacted test key]')))
   writeFileSync(join(artifacts, 'last-screen.txt'), viewport())
   const gallery = captures.map(frame => `<section><h2>${xml(frame.name)} · ${frame.columns}×${frame.rows}</h2><img class="mapped" data-dark="${frame.name}.dark.svg" data-light="${frame.name}.light.svg" src="${frame.name}.dark.svg" alt="Actual PTY cells: ${xml(frame.name)}"/></section>`).join('')
-  writeFileSync(join(artifacts, 'index.html'), `<!doctype html><meta charset="utf-8"><title>FluxAgent CLI · Rebuilt PTY Frames</title><style>body{background:#0d1117;color:#e6edf3;font:14px system-ui;margin:32px}header{position:sticky;top:0;background:#0d1117;padding:12px 0;z-index:1}button{padding:6px 12px;margin-right:8px;border:1px solid #444;background:transparent;color:inherit;border-radius:6px;cursor:pointer}section{margin-bottom:36px}h2{font-size:14px;font-weight:600;color:#8b949e}img{max-width:100%;border:1px solid #30363d;border-radius:6px}</style><header><h1>FluxAgent CLI · Actual PTY Frames</h1><button onclick="setMode('dark')">Dark</button><button onclick="setMode('light')">Light</button></header>${gallery}<script>function setMode(m){document.querySelectorAll('img.mapped').forEach(i=>i.src=i.dataset[m])}</script>`)
+  writeFileSync(join(artifacts, 'index.html'), `<!doctype html><meta charset="utf-8"><title>KaiLoong Harness CLI · Rebuilt PTY Frames</title><style>body{background:#0d1117;color:#e6edf3;font:14px system-ui;margin:32px}header{position:sticky;top:0;background:#0d1117;padding:12px 0;z-index:1}button{padding:6px 12px;margin-right:8px;border:1px solid #444;background:transparent;color:inherit;border-radius:6px;cursor:pointer}section{margin-bottom:36px}h2{font-size:14px;font-weight:600;color:#8b949e}img{max-width:100%;border:1px solid #30363d;border-radius:6px}</style><header><h1>KaiLoong Harness CLI · Actual PTY Frames</h1><button onclick="setMode('dark')">Dark</button><button onclick="setMode('light')">Light</button></header>${gallery}<script>function setMode(m){document.querySelectorAll('img.mapped').forEach(i=>i.src=i.dataset[m])}</script>`)
   writeFileSync(join(visualRoot, 'report.json'), JSON.stringify({ passed: !failures.length, checks, failures, captures, exitCode, binarySha256: binaryDigest }, null, 2))
   writeFileSync(join(startupRoot, 'report.json'), JSON.stringify({ passed: !failures.length, checks, failures, captures: captures.filter(f => f.name.startsWith('startup-')), binarySha256: binaryDigest, productVersion }, null, 2))
 
-  if (process.platform === 'darwin') {
+  if (process.platform === 'darwin' && process.env.FLUX_PTY_PNG === '1') {
     for (const frame of captures.filter(item => item.name.startsWith('matrix-') || item.name.startsWith('startup-') || /^(01|03|05|06|07|09|12|15|18|19|20)-/.test(item.name))) {
       for (const mode of ['dark', 'light']) {
         const svg = join(artifacts, `${frame.name}.${mode}.svg`)

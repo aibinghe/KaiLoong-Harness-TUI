@@ -11,7 +11,7 @@ export function setDetectedColorScheme(scheme: ColorScheme | null): void {
 }
 
 /** Detect light vs dark terminal appearance via env override, OSC 11 probe, or COLORFGBG. */
-function resolveColorScheme(env: NodeJS.ProcessEnv = process.env): ColorScheme {
+export function resolveColorScheme(env: NodeJS.ProcessEnv = process.env): ColorScheme {
   const explicit = env.FLUXAGENT_THEME?.trim().toLowerCase()
   if (explicit === 'light') return 'light'
   if (explicit === 'dark') return 'dark'
@@ -47,10 +47,14 @@ export function osc8Link(label: string, rawUri: string, env: NodeJS.ProcessEnv =
 }
 
 /** Apple Terminal misrenders 24-bit RGB sequences; step down to ANSI 256 / 16 there. */
-function effectiveLevel(): 0 | 1 | 2 | 3 {
+export function effectiveColorLevel(): 0 | 1 | 2 | 3 {
   if (chalk.level === 0) return 0
   if (process.env.TERM_PROGRAM === 'Apple_Terminal' && chalk.level > 2) return 2
   return chalk.level
+}
+
+function effectiveLevel(): 0 | 1 | 2 | 3 {
+  return effectiveColorLevel()
 }
 
 export function fgRgb([r, g, b]: RGB, fallback: (value: string) => string): (value: string) => string {
@@ -136,19 +140,19 @@ interface PaletteTokens {
 }
 
 const DARK_PALETTE: PaletteTokens = {
-  brand: [56, 189, 248],          // #38BDF8 FluxAgent electric cyan
-  brandShimmer: [186, 230, 253],  // #BAE6FD ice highlight
-  brandDeep: [14, 165, 233],      // #0EA5E9 secondary wing
-  focus: [165, 180, 252],         // #A5B4FC periwinkle control / code / permission
+  brand: [96, 175, 250],          // #60AFFA calm sky azure
+  brandShimmer: [191, 226, 255],  // #BFE2FF soft ice highlight
+  brandDeep: [59, 130, 246],      // #3B82F6 secondary azure
+  focus: [165, 180, 252],         // #A5B4FC periwinkle control / code / read
   focusShimmer: [224, 231, 255],  // #E0E7FF
   shell: [244, 114, 182],         // #F472B6 bash mode accent
-  plan: [45, 212, 191],           // #2DD4BF plan mode teal
-  agent: [192, 132, 252],         // #C084FC smart approval violet
-  success: [74, 222, 128],        // #4ADE80 emerald
-  error: [251, 113, 133],         // #FB7185 coral red
-  warning: [251, 191, 36],        // #FBBF24 amber
-  userBarBg: [46, 50, 58],        // #2E323A subtle slate user message bar
-  shellBarBg: [56, 42, 54],       // #382A36 subtle plum bash message bar
+  plan: [56, 206, 188],           // #38CEBC calm seafoam teal
+  agent: [187, 154, 247],         // #BB9AF7 soft lavender
+  success: [115, 218, 158],       // #73DA9E calm sage emerald
+  error: [235, 111, 146],         // #EB6F92 refined soft coral-rose
+  warning: [234, 189, 104],       // #EABD68 warm amber gold
+  userBarBg: [34, 38, 48],        // #222630 subtle deep slate user message bar
+  shellBarBg: [46, 36, 48],       // #2E2430 subtle plum bash message bar
   diffAddBg: [24, 62, 40],        // #183E28 full-line diff addition bg
   diffAddWordBg: [40, 118, 70],   // #287646 word-level addition highlight
   diffRemBg: [72, 28, 38],        // #481C26 full-line diff removal bg

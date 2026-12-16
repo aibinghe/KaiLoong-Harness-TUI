@@ -111,7 +111,7 @@ for (const [depName, depVer] of Object.entries(tuiPkg.dependencies ?? {})) {
 }
 
 const releasePkg = {
-  name: '@fluxagent/tui',
+  name: 'kailoong-harness',
   version: tuiPkg.version,
   private: true,
   type: 'module',
@@ -119,9 +119,7 @@ const releasePkg = {
   author: tuiPkg.author,
   license: tuiPkg.license,
   repository: tuiPkg.repository,
-  bin: {
-    fluxagent: 'dist/cli.mjs',
-  },
+  bin: tuiPkg.bin,
   fluxOsVersion: tuiPkg.fluxOsVersion,
   fluxOsRevision: tuiPkg.fluxOsRevision,
   scripts: {

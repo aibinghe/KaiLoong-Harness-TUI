@@ -1,6 +1,6 @@
-# FluxAgent TUI (`fluxagent`)
+# KaiLoong Harness (`kl`)
 
-**FluxAgent TUI** 是基于 [FluxOs](https://github.com/StarWardAI/FluxOs) 构建的 TypeScript 终端编码工具（交互式 TUI 与命令行 CLI）。终端界面使用不依赖 Ink / React 的 TypeScript 行级差分渲染器，支持多语言 LSP 代码导航、OS 沙盒隔离（macOS Seatbelt / Linux `bwrap`）、Git Worktree 子代理隔离以及无头 JSON / NDJSON 输出模式。
+**KaiLoong Harness（启龙）** 是基于 [FluxOs](https://github.com/StarWardAI/FluxOs) 构建的 TypeScript 终端编码工具（交互式 TUI 与命令行 CLI）。终端界面使用不依赖 Ink / React 的 TypeScript 行级差分渲染器，支持多语言 LSP 代码导航、OS 沙盒隔离（macOS Seatbelt / Linux `bwrap`）、Git Worktree 子代理隔离以及无头 JSON / NDJSON 输出模式。
 
 ---
 
@@ -20,7 +20,7 @@ curl -fsSL https://raw.githubusercontent.com/StarWardAI/FluxAgent-TUI/main/insta
 irm https://raw.githubusercontent.com/StarWardAI/FluxAgent-TUI/main/install.ps1 | iex
 ```
 
-安装完成后，在项目目录下运行 `fluxagent` 启动交互式界面（首次运行会打开 API 配置向导）。可通过环境变量 `FLUXAGENT_BIN_DIR`、`FLUXAGENT_INSTALL_DIR`、`FLUXAGENT_VERSION` 指定安装路径或版本，或附加 `--from-source` 从源码构建安装。
+安装完成后，在项目目录下运行 `kl` 启动交互式界面（首次运行会打开 API 配置向导）。可通过环境变量 `FLUXAGENT_BIN_DIR`、`FLUXAGENT_INSTALL_DIR`、`FLUXAGENT_VERSION` 指定安装路径或版本，或附加 `--from-source` 从源码构建安装。
 
 ---
 
@@ -35,14 +35,14 @@ git clone https://github.com/StarWardAI/FluxAgent-TUI.git
 # 1. 构建 FluxOs 包
 cd FluxOs && npm ci && npm run build
 
-# 2. 构建并链接 FluxAgent TUI / CLI
+# 2. 构建并链接 KaiLoong Harness TUI / CLI
 cd ../FluxAgent-TUI
 npm ci
 npm run build            # 打包产出 dist/cli.mjs
-npm link                 # 或 ln -sf "$PWD/dist/cli.mjs" ~/.local/bin/fluxagent
+npm link                 # 或 ln -sf "$PWD/dist/cli.mjs" ~/.local/bin/kl
 
 # 3. 启动 TUI
-fluxagent
+kl
 ```
 
 开发与测试脚本：
@@ -85,23 +85,33 @@ npm run smoke:pty        # PTY + xterm 冒烟测试
 
 ---
 
+## 工具与回退
+
+默认编码会话有 6 个常驻工具。用 `read_file` 读取文本和图片，`edit_file` 的 `edits` 数组一次提交单文件多处修改，`write_file` 写完整文件，`run_command` 负责搜索、Git 和构建。`tool_search` 与 `call_tool` 负责查询和调用延迟工具。
+
+10 个延迟工具包括 `apply_patch`、`code_navigation`、`read_tool_result`、`terminal`、`agent`、`tasks`、`web`、`memory`、`use_skill` 和 `ask_user`。实际可用项受权限、模式和连接配置限制。支持原生自定义补丁的 Responses 模型可直接获得补丁入口。
+
+`/rewind` 选中一轮后，按 **Tab** 核对还原和删除清单。仅恢复对话会保留磁盘文件。恢复代码时逐一验证已记录的文件，缺少快照或版本链不连续时仅允许恢复对话，确认后遇到内容冲突则取消整次文件回退。
+
+前台命令的检查点可能包含同一时段其他进程的写入，请核对清单。命令回退只处理检查点中的普通文本文件，最多 128 个路径，前后内容合计受 8 MiB 读取预算限制。后台任务、忽略文件、工作区外写入和外部服务操作不在命令回退范围内。文件恢复不保证还原所有权限和扩展属性。
+
 ## 无头 CLI 模式（`-p` / `--print`）
 
 ```bash
 # 纯文本单次执行
-fluxagent -p "排查当前仓库构建报错原因"
+kl -p "排查当前仓库构建报错原因"
 
 # 管道输入 + 自动审批执行
-cat build.log | fluxagent -p "定位报错根因并修复" --approval full
+cat build.log | kl -p "定位报错根因并修复" --approval full
 
 # 单行 JSON 输出（包含 token 用量与轮次统计）
-fluxagent -p "运行测试并汇总结果" --approval full --output-format json
+kl -p "运行测试并汇总结果" --approval full --output-format json
 
 # NDJSON 事件流输出（system/init、thinking_delta、assistant_delta、tool_call、tool_result、turn_complete、result）
-fluxagent -p "重构模块并验证" --approval full --output-format stream-json --max-turns 50
+kl -p "重构模块并验证" --approval full --output-format stream-json --max-turns 50
 
 # 按 JSON Schema 校验输出格式
-fluxagent -p "列出仓库入口模块" --output-format json --json-schema '{"type":"object","required":["entrypoints"],"properties":{"entrypoints":{"type":"array","items":{"type":"string"}}}}'
+kl -p "列出仓库入口模块" --output-format json --json-schema '{"type":"object","required":["entrypoints"],"properties":{"entrypoints":{"type":"array","items":{"type":"string"}}}}'
 ```
 
 其他 CLI 参数：`--model <id>`、`--system-prompt <text>`、`--allowed-tools <list>`、`--disallowed-tools <list>`、`-c`（继续本目录最近会话）、`-r <sessionId>`（恢复指定会话）。
@@ -110,7 +120,7 @@ fluxagent -p "列出仓库入口模块" --output-format json --json-schema '{"ty
 
 ## 数据存储与凭据
 
-- 默认数据目录为 `~/.fluxagent/terminal`（可通过 `FLUXAGENT_TUI_DATA_DIR` 覆盖）。会话使用实例租约锁避免多终端并发写入同一会话，事件流写入本地日志后可通过 `fluxagent -c` 或 `/resume` 恢复。
+- 默认数据目录为 `~/.fluxagent/terminal`（可通过 `FLUXAGENT_TUI_DATA_DIR` 覆盖）。会话使用实例租约锁避免多终端并发写入同一会话，事件流写入本地日志后可通过 `kl -c` 或 `/resume` 恢复。
 - API 密钥保存在本机配置文件中，仅发送至用户配置的模型服务端点。
 
 ## 开源许可

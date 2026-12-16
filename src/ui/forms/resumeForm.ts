@@ -129,7 +129,6 @@ export class ResumeForm implements NativeForm {
       const rawTitle = plain(focused.title || t('resume.untitled'))
       const extras = [
         ...(focused.gitBranch ? [`⎇ ${plain(focused.gitBranch)}`] : []),
-        ...(focused.mode === 'plan' ? [zh ? '规划模式' : 'plan'] : []),
         ...(focused.toolCount && focused.toolCount > 0 ? [zh ? `${focused.toolCount} 次工具` : `${focused.toolCount} tools`] : []),
         ...(focused.createdAt > 0 && tableW >= 88 ? [`${zh ? '创建于' : 'Created'} ${formatFullDateTime(focused.createdAt)}`] : []),
       ]
@@ -162,6 +161,11 @@ export class ResumeForm implements NativeForm {
       const indicator = rowIndicator(isSelected, showUp, showDown)
 
       const rawTitle = plain(item.title || t('resume.untitled'))
+      const forkDepth = item.forkDepth ?? 0
+      const forkIndent = forkDepth > 0 ? '  '.repeat(Math.min(forkDepth - 1, 3)) : ''
+      const forkPrefixPlain = forkDepth > 0 ? `${forkIndent}↳ ` : ''
+      const forkPrefixStyled = forkDepth > 0 ? `${forkIndent}${theme.brand('↳')} ` : ''
+      const forkPrefixWidth = displayWidth(forkPrefixPlain)
       const isActive = item.id === this.host.conversationId
       const activeTag = isActive ? ` ${theme.ok(glyphs.tick)}` : ''
       const ageStr = formatRelativeAge(item.updatedAt, locale, now)
@@ -169,16 +173,16 @@ export class ResumeForm implements NativeForm {
 
       if (!showFullCols && !showMidCols) {
         const compactMeta = theme.muted([item.sizeBytes ? sizeStr : '', ageStr].filter(Boolean).join(' · ')) + activeTag
-        const leftBudget = Math.max(6, tableW - 2 - displayWidth(compactMeta) - 3)
+        const leftBudget = Math.max(6, tableW - 2 - displayWidth(compactMeta) - 3 - forkPrefixWidth)
         const baseTitle = truncateAnsi(rawTitle, leftBudget, '…')
-        return pairedLine(`${indicator} ${isSelected ? theme.focusBold(stripAnsi(baseTitle)) : baseTitle}`, compactMeta, tableW)
+        return pairedLine(`${indicator} ${forkPrefixStyled}${isSelected ? theme.focusBold(stripAnsi(baseTitle)) : baseTitle}`, compactMeta, tableW)
       }
 
-      // Build padded Session Title cell (with optional topicHint)
+      // Build padded Session Title cell (with optional fork prefix & topicHint)
       const badgeWidth = displayWidth(activeTag)
-      const innerTitleBudget = Math.max(6, titleW - badgeWidth)
+      const innerTitleBudget = Math.max(6, titleW - badgeWidth - forkPrefixWidth)
       const fittedMain = truncateAnsi(rawTitle, innerTitleBudget, '…')
-      let styledTitleContent = isSelected ? theme.focusBold(fittedMain) : fittedMain
+      let styledTitleContent = `${forkPrefixStyled}${isSelected ? theme.focusBold(fittedMain) : fittedMain}`
       if (item.topicHint && displayWidth(fittedMain) + 3 < innerTitleBudget) {
         const hintBudget = innerTitleBudget - displayWidth(fittedMain) - 3
         const fittedHint = truncateAnsi(plain(item.topicHint), hintBudget, '…')

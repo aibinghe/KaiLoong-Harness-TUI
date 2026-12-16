@@ -140,11 +140,11 @@ describe('rebuilt transcript typography, tables, diffs & animations', () => {
     }
   })
 
-  it('drives 12-frame ping-pong starburst and directional glimmer sweep', () => {
+  it('drives 10-frame Braille spinner and directional glimmer sweep', () => {
     const frames = spinnerFrames({ TERM: 'xterm-256color' })
-    expect(frames).toHaveLength(12)
-    expect(frames[0]).toBe('·')
-    expect(frames[11]).toBe('·')
+    expect(frames).toHaveLength(10)
+    expect(frames[0]).toBe('⠋')
+    expect(frames[9]).toBe('⠏')
 
     const previousLevel = chalk.level
     const previousTermProgram = process.env.TERM_PROGRAM
@@ -160,6 +160,18 @@ describe('rebuilt transcript typography, tables, diffs & animations', () => {
       if (previousTermProgram === undefined) delete process.env.TERM_PROGRAM
       else process.env.TERM_PROGRAM = previousTermProgram
     }
+  })
+
+  it('folds leaked inline <thinking> tags cleanly instead of showing raw XML', () => {
+    const surface = createTranscriptPresentation()
+    const rows = surface.render(
+      transcript([{ id: 'a-think', kind: 'assistant', text: '<thinking>Building geometry, controls and lighting</thinking>\n\nReady.', continuation: false }]),
+      { width: 80 },
+    )
+    const plain = rows.map(r => stripAnsi(r.text)).join('\n')
+    expect(plain).not.toContain('<thinking>')
+    expect(plain).toContain('Building geometry, controls and lighting')
+    expect(plain).toContain('Ready.')
   })
 
   it('retains WeakMap cache across 650+ blocks during animation ticks', () => {
@@ -186,8 +198,8 @@ describe('rebuilt transcript typography, tables, diffs & animations', () => {
   it('rolls up read-only exploration into quiet indented telemetry and treats run_command honestly as a command block', () => {
     const readA: ToolCall = { id: 'r1', name: 'read_file', arguments: { path: 'src/alpha.ts' } }
     const readB: ToolCall = { id: 'r2', name: 'read_file', arguments: { path: 'src/beta.ts' } }
-    const searchC: ToolCall = { id: 's1', name: 'search_content', arguments: { pattern: 'renderTable' } }
-    const listD: ToolCall = { id: 'l1', name: 'list_directory', arguments: { path: 'src' } }
+    const searchC: ToolCall = { id: 's1', name: 'tool_search', arguments: { query: 'renderTable' } }
+    const listD: ToolCall = { id: 'l1', name: 'tasks', arguments: { action: 'list' } }
     const rgCmd: ToolCall = { id: 'rg1', name: 'run_command', arguments: { command: 'rg -n renderTable src' } }
     expect(classifyExplorationCall(rgCmd)).toBeNull()
     expect(classifyExplorationCall({ id: 'mut', name: 'run_command', arguments: { command: 'npm test' } })).toBeNull()
@@ -198,36 +210,36 @@ describe('rebuilt transcript typography, tables, diffs & animations', () => {
       { id: 'tool:r1', kind: 'tool', call: readA, result: { toolCallId: 'r1', name: 'read_file', output: 'a\nb\n', isError: false }, status: 'completed' },
       { id: 'th-2', kind: 'thinking', text: '再读 beta 并搜索', durationMs: 2000 },
       { id: 'tool:r2', kind: 'tool', call: readB, result: { toolCallId: 'r2', name: 'read_file', output: 'c\n', isError: false }, status: 'completed' },
-      { id: 'tool:s1', kind: 'tool', call: searchC, result: { toolCallId: 's1', name: 'search_content', output: 'm1\nm2\n', isError: false }, status: 'completed' },
+      { id: 'tool:s1', kind: 'tool', call: searchC, result: { toolCallId: 's1', name: 'tool_search', output: 'm1\nm2\n', isError: false, data: { kind: 'items', items: [{ title: 'm1' }, { title: 'm2' }] } }, status: 'completed' },
       { id: 'th-3', kind: 'thinking', text: '再列目录', durationMs: 1000 },
-      { id: 'tool:l1', kind: 'tool', call: listD, result: { toolCallId: 'l1', name: 'list_directory', output: 'alpha.ts\n', isError: false }, status: 'completed' },
+      { id: 'tool:l1', kind: 'tool', call: listD, result: { toolCallId: 'l1', name: 'tasks', output: '[]', isError: false }, status: 'completed' },
     ]
     const active = renderTranscript(transcript(blocks), { width: 110, runBusy: true })
     // Monotonic 1-row active exploration: user + gap + thinking + gap + 1-row exploration = 5 rows (zero 2->1 bounce!)
     expect(active).toHaveLength(5)
-    expect(stripAnsi(active[4]!.text)).toContain('正在探索 · 读取 2 个文件，搜索 1 处，列出 1 个目录 · src')
+    expect(stripAnsi(active[4]!.text)).toContain('正在探索 · 读取 2 个文件，搜索 1 处，列出 1 个列表 · 任务')
 
     const collapsed = renderTranscript(transcript(blocks), { width: 110 })
     // User row + gap + consolidated thinking row + gap + settled exploration row = 5 rows!
     expect(collapsed).toHaveLength(5)
     expect(stripAnsi(collapsed[2]!.text)).toContain('已思考 4s')
     expect(collapsed[3]!.kind).toBe('gap')
-    expect(stripAnsi(collapsed[4]!.text)).toBe(`${glyphs.bullet} 已探索 · 读取 2 个文件，搜索 1 处，列出 1 个目录`)
+    expect(stripAnsi(collapsed[4]!.text)).toBe(`${glyphs.tick} 已探索 · 读取 2 个文件，搜索 1 处，列出 1 个列表`)
     expect(collapsed[4]!.toggleable).toBe(true)
 
     const expanded = renderTranscript(transcript(blocks), { width: 110, expanded: new Set(['tool:r1']) })
     expect(expanded.map(r => stripAnsi(r.text)).join('\n')).toContain('读取 src/alpha.ts · 2 行')
-    expect(expanded.map(r => stripAnsi(r.text)).join('\n')).toContain('搜索 "renderTable" · 2 处匹配')
+    expect(expanded.map(r => stripAnsi(r.text)).join('\n')).toContain('查找工具 renderTable · 2 项')
   })
 
   it('keeps 1 blank row between thinking, assistant prose, and settled exploration so they never glue together', () => {
-    const listCall: ToolCall = { id: 'ld1', name: 'list_directory', arguments: { path: '.' } }
+    const listCall: ToolCall = { id: 'ld1', name: 'code_navigation', arguments: { operation: 'documentSymbols', path: 'src/index.ts' } }
     const listRes: ToolResult = {
       toolCallId: 'ld1',
-      name: 'list_directory',
+      name: 'code_navigation',
       output: 'a\nb\n',
       isError: false,
-      retrieval: { operation: 'list_directory', scope: '.', resources: [], total: 100, totalIsExact: false, truncated: true },
+      retrieval: { operation: 'code_navigation', scope: '.', resources: [], total: 100, totalIsExact: false, truncated: true },
     }
     const deniedCall: ToolCall = {
       id: 'dn1',
@@ -270,7 +282,7 @@ describe('rebuilt transcript typography, tables, diffs & animations', () => {
     const plain = rows.map(row => stripAnsi(row.text).trimEnd()).join('\n')
     // Thinking (1 calm row even while streaming!), assistant prose, and exploration are separated by 1 blank row each
     expect(plain).toContain(
-      `∴ 思考中… 2s · 准备改用文件检索\n\n${glyphs.bullet} 我先查看当前工作区里是否有 fluxagent 目录。\n\n${glyphs.bullet} 已列出 . · 100+ 项`,
+      `∴ 思考中… 2s · 准备改用文件检索\n\n${glyphs.bullet} 我先查看当前工作区里是否有 fluxagent 目录。\n\n${glyphs.bullet} 已定位 src/index.ts · 100+ 处位置`,
     )
     // Denied command uses actual shell command, never `执行 查找 fluxagent 目录`
     expect(plain).toContain('执行 find . -name "*fluxagent*"  · 已拒绝')
@@ -337,9 +349,9 @@ describe('rebuilt transcript typography, tables, diffs & animations', () => {
         path: `${homePosix}/.fluxagent/config.json`,
       },
     }
-    const searchA: ToolCall = { id: 'sc-1', name: 'search_content', arguments: { pattern: 'approvalPolicy' } }
-    const badSearch: ToolCall = { id: 'sc-err', name: 'search_content', arguments: { pattern: '[invalid' } }
-    const searchFiles: ToolCall = { id: 'sf-1', name: 'search_files', arguments: { pattern: '*settings*' } }
+    const searchA: ToolCall = { id: 'sc-1', name: 'tool_search', arguments: { query: 'approvalPolicy' } }
+    const badSearch: ToolCall = { id: 'sc-err', name: 'tool_search', arguments: { query: '[invalid' } }
+    const searchFiles: ToolCall = { id: 'sf-1', name: 'tool_search', arguments: { query: '*settings*' } }
 
     // Active mid-loop follower thinking (`th-mid` active=true) NEVER shatters the active exploration group!
     const loopBlocks: Block[] = [
@@ -359,14 +371,14 @@ describe('rebuilt transcript typography, tables, diffs & animations', () => {
         kind: 'tool',
         call: searchA,
         status: 'completed',
-        result: { toolCallId: 'sc-1', name: 'search_content', output: 'hit1\n', isError: false },
+        result: { toolCallId: 'sc-1', name: 'tool_search', output: 'hit1\n', isError: false, data: { kind: 'items', items: [{ title: 'hit1' }] } },
       },
       {
         id: 'tool:sc-err',
         kind: 'tool',
         call: badSearch,
         status: 'failed',
-        result: { toolCallId: 'sc-err', name: 'search_content', output: 'Error: regex parse error', isError: true },
+        result: { toolCallId: 'sc-err', name: 'tool_search', output: 'Error: regex parse error', isError: true },
       },
       {
         id: 'tool:read-2',
@@ -380,7 +392,7 @@ describe('rebuilt transcript typography, tables, diffs & animations', () => {
         kind: 'tool',
         call: searchFiles,
         status: 'completed',
-        result: { toolCallId: 'sf-1', name: 'search_files', output: 'settings.json\n', isError: false },
+        result: { toolCallId: 'sf-1', name: 'tool_search', output: 'settings.json\n', isError: false },
       },
     ]
 
@@ -401,7 +413,7 @@ describe('rebuilt transcript typography, tables, diffs & animations', () => {
     ]
     const settledRows = renderTranscript(transcript(settledBlocks), { width: 140 })
     const settledPlain = text(settledRows)
-    expect(settledPlain).toContain(`${glyphs.bullet} 已探索 · 读取 2 个文件，搜索 3 处\n\n${glyphs.bullet} 查到了，三处可调。`)
+    expect(settledPlain).toContain(`${glyphs.tick} 已探索 · 读取 2 个文件，搜索 3 处\n\n${glyphs.bullet} 查到了，三处可调。`)
     expect(settledPlain).not.toContain('· 失败')
 
     const expandedRows = renderTranscript(transcript(settledBlocks), { width: 140, expanded: new Set(['tool:read-1']) })
@@ -409,7 +421,7 @@ describe('rebuilt transcript typography, tables, diffs & animations', () => {
     expect(expandedPlain).toContain('读取 /Applications/…/dist/permissions.js · 1 行')
     expect(expandedPlain).toContain(`${glyphs.cross} regex parse error`)
     expect(expandedPlain).toContain('读取 ~/.fluxagent/config.json · 1 行')
-    expect(expandedPlain).toContain('搜索 "approvalPolicy" · 1 处匹配')
+    expect(expandedPlain).toContain('查找工具 approvalPolicy · 1 项')
   })
 
   it('keeps standalone shell headers single-line without rainbow clutter, strips internal receipts, caps wide output, and rolls up >=3 command streaks', () => {
@@ -489,9 +501,9 @@ describe('rebuilt transcript typography, tables, diffs & animations', () => {
     expect(stripAnsi(liveTwoCmds[0]!.text)).toContain('正在执行 · 运行 2 条命令')
     const settledTwoCmds = renderTranscript(transcript(cmdStreak.slice(0, 2)), { width: 120 })
     expect(settledTwoCmds).toHaveLength(1)
-    expect(stripAnsi(settledTwoCmds[0]!.text)).toBe(`${glyphs.bullet} 已执行 · 运行 2 条命令`)
+    expect(stripAnsi(settledTwoCmds[0]!.text)).toBe(`${glyphs.tick} 已执行 · 运行 2 条命令`)
     const streakRows = renderTranscript(transcript(cmdStreak), { width: 120 })
     expect(streakRows).toHaveLength(1)
-    expect(stripAnsi(streakRows[0]!.text)).toBe(`${glyphs.bullet} 已执行 · 运行 3 条命令`)
+    expect(stripAnsi(streakRows[0]!.text)).toBe(`${glyphs.tick} 已执行 · 运行 3 条命令`)
   })
 })

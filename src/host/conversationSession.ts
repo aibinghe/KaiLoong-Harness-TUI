@@ -9,15 +9,12 @@ import { loadProfile } from '@fluxos/models/profile'
 import { ConversationMemoryHistory } from '@fluxos/conversations/conversations/conversationMemoryHistory'
 import { ConversationRepositoryV2 } from '@fluxos/conversations/conversations/conversationRepositoryV2'
 import { ConversationManager } from '@fluxos/conversations/conversations/manager'
+import { SessionTreeStoreV3 } from '@fluxos/conversations/conversations/sessionTreeStoreV3'
 import type { PersistedConversation } from '@fluxos/conversations/conversations/types'
 import { ConversationEventLog, ConversationEventNormalizer } from '@fluxos/conversations/events/index'
 import type { ProfileStorageLayout, WorkspaceBindingRecord } from '@fluxos/profiles'
 
-export const TERMINAL_SURFACE_PROMPT = [
-  'You are running in the FluxAgent terminal client.',
-  'Your replies are rendered as Markdown in a monospace terminal that may be narrow.',
-  'Prefer short paragraphs, lists and fenced code blocks. Avoid HTML, wide tables and decorative formatting.',
-].join(' ')
+export const TERMINAL_SURFACE_PROMPT = ''
 const ANSWER_FLUSH_MS = 16
 const IDLE_MAINTENANCE_DELAY_MS = 15_000
 
@@ -59,6 +56,7 @@ export function isAbort(error: unknown): boolean {
 export class ConversationSession {
   readonly runtime: AgentRuntime
   readonly conversations: ConversationManager
+  private readonly tree: SessionTreeStoreV3
   private readonly memoryHistory: ConversationMemoryHistory
   private readonly log: ConversationEventLog
   private readonly normalizer: ConversationEventNormalizer
@@ -103,6 +101,12 @@ export class ConversationSession {
       surfaceSystemPrompt: TERMINAL_SURFACE_PROMPT,
     })
     const id = this.runtime.sessionRegistry.getCurrentId()
+    this.tree = SessionTreeStoreV3.open(
+      join(options.storage.conversationsV2Root, 'trees-v3'),
+      id,
+      options.workspacePath,
+    )
+    this.runtime.engine.attachSessionTree(this.tree)
     this.log = new ConversationEventLog(id, id)
     this.normalizer = new ConversationEventNormalizer(id, id)
     this.conversations = new ConversationManager(
@@ -144,6 +148,15 @@ export class ConversationSession {
 
   get engine() {
     return this.runtime.engine
+  }
+
+  get sessionTree(): SessionTreeStoreV3 {
+    return this.tree
+  }
+
+  flush(): void {
+    this.flushAnswer()
+    this.conversations.persist(true)
   }
 
   isBusy(): boolean {
@@ -308,20 +321,51 @@ export class ConversationSession {
     this.engine.reloadAgents()
   }
 
-  private async restore(): Promise<PersistedConversation> {
+  private async restore(): Promise<PersistedConversation | null> {
     const conversation = await this.conversations.loadCurrentAsync()
-    if (!conversation) throw new Error(`Conversation not found in this workspace: ${this.options.conversationId}`)
-    const id = conversation.id
-    this.normalizer.activate(id, id)
-    this.log.activate(id, id)
-    if (conversation.canonicalEvents?.length) {
-      this.generation = conversation.canonicalEvents.reduce((value, event) => Math.max(value, event.generation ?? 0), 0)
-      this.log.replay(conversation.canonicalEvents)
-    } else {
+    const treeSnapshot = this.tree.getSnapshot()
+    const hasV2Turns = Boolean(conversation?.turns.some(turn => turn.role !== 'system'))
+    if (!conversation && treeSnapshot.totalTurns === 0) {
+      throw new Error(`Conversation not found in this workspace: ${this.options.conversationId}`)
+    }
+    if (conversation) {
+      const id = conversation.id
+      this.normalizer.activate(id, id)
+      this.log.activate(id, id)
+      if (conversation.canonicalEvents?.length) {
+        this.generation = conversation.canonicalEvents.reduce((value, event) => Math.max(value, event.generation ?? 0), 0)
+        this.log.replay(conversation.canonicalEvents)
+      } else {
+        this.generation += 1
+        this.log.replay([])
+        this.append(this.normalizer.restoreTurns(conversation.turns))
+        this.conversations.replaceCanonicalEvents(this.log.getEvents())
+      }
+    }
+    if (treeSnapshot.totalTurns > 0 && !hasV2Turns) {
+      const id = this.id
+      const projection = this.tree.getActiveProjection()
+      this.normalizer.activate(id, id)
+      this.log.activate(id, id)
       this.generation += 1
       this.log.replay([])
-      this.append(this.normalizer.restoreTurns(conversation.turns))
+      this.append(this.normalizer.restoreTurns(projection.turns))
       this.conversations.replaceCanonicalEvents(this.log.getEvents())
+      this.runtime.engine.restoreConversationState(projection.turns, {
+        contextSegments: [],
+        contextReservoir: [],
+        contextCompactionState: null,
+        emitRunState: false,
+        emitRuntimeEvents: false,
+      })
+      this.conversations.rewriteCurrentSnapshot()
+      const lineageTitle = this.tree.getLineage().title?.trim()
+      if (lineageTitle) {
+        await this.conversations.renameAsync(id, lineageTitle, 'custom')
+        this.conversations.persist(true)
+      }
+    } else if (hasV2Turns && treeSnapshot.totalTurns === 0) {
+      this.tree.seedFromLinearTurns(this.runtime.engine.getFullConversationTurns())
     }
     return conversation
   }

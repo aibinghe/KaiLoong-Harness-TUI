@@ -18,6 +18,7 @@ import type {
 import type { ModelPreset } from '@fluxos/contracts/modelConfigTypes'
 import type { RuntimeTask } from '@fluxos/contracts/runtimeTaskTypes'
 import type { SandboxConfig, SandboxRuntimeStatus } from '@fluxos/contracts/sandboxTypes'
+import type { SessionLineageV3 } from '@fluxos/contracts/sessionTreeTypes'
 import type { SubAgentHandoffReceipt } from '@fluxos/contracts/subAgentTypes'
 import type { ConversationMeta } from '@fluxos/conversations/conversations/types'
 import type { UntrustedMcpServer } from '@fluxos/extensions/mcp/settings'
@@ -25,9 +26,25 @@ import type { FluxAgentConfig, FluxAgentProvider } from '@fluxos/models/config'
 import type { RunSettlement } from './conversationSession'
 import type { ShellResult } from './shellContext'
 
+export type { SessionLineageV3 }
+
+export interface ForkSessionOptions {
+  title?: string
+  fromTurnId?: string | null
+  stay?: boolean
+}
+
+export interface ForkSessionResult {
+  sessionId: string
+  parentSessionId: string
+  title: string
+  turnCount: number
+  stayed: boolean
+}
+
 export type HostEvent =
   | { type: 'agent'; event: AgentEventType }
-  | { type: 'conversation'; reason: 'new' | 'switched' | 'rewound'; conversationId: string; title?: string; turns: AgentTurn[] }
+  | { type: 'conversation'; reason: 'new' | 'switched' | 'rewound' | 'forked'; conversationId: string; title?: string; turns: AgentTurn[] }
   | { type: 'run'; status: 'started' | 'settled'; settlement?: RunSettlement }
   | { type: 'input'; status: 'steering'; text: string }
   | { type: 'queue'; count: number; latest?: string }
@@ -45,6 +62,9 @@ export function isPermissionRequest(request: { options?: readonly string[] }): b
 export type RewindMode = 'both' | 'conversation' | 'code'
 
 export interface TurnDiffStats {
+  previewId: string
+  hasShellChanges: boolean
+  removedOnRestore: string[]
   filesChanged: string[]
   insertions: number
   deletions: number
@@ -158,6 +178,8 @@ export interface ConversationSummary extends ConversationMeta {
   topicHint?: string
   lastPreview?: string
   gitBranch?: string
+  parentSessionId?: string | null
+  forkDepth?: number
 }
 
 export interface SubmitOptions {

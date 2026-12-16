@@ -4,6 +4,7 @@ import type { AgentEventType } from '@fluxos/agent-runtime/agentEngine'
 import type { TaskTreeNode } from '@fluxos/agent-runtime/taskManager'
 import type { AgentMode, AgentTurn, ApprovalPolicy } from '@fluxos/contracts/agentTypes'
 import { ConversationRepositoryV2 } from '@fluxos/conversations/conversations/conversationRepositoryV2'
+import { listSessionLineagesV3 } from '@fluxos/conversations/conversations/sessionTreeStoreV3'
 import type { ConversationMeta } from '@fluxos/conversations/conversations/types'
 import { getApiConfigProfiles, type FluxAgentConfig } from '@fluxos/models/config'
 import type { ProfileContext, WorkspaceBindingRecord } from '@fluxos/profiles'
@@ -150,6 +151,42 @@ export function sessionSizeBytes(
   return turns.length ? Buffer.byteLength(JSON.stringify(turns), 'utf8') : 0
 }
 
+function groupForkedConversations(summaries: readonly ConversationSummary[]): ConversationSummary[] {
+  const byId = new Map(summaries.map(item => [item.id, item]))
+  const childrenByParent = new Map<string, ConversationSummary[]>()
+  const roots: ConversationSummary[] = []
+
+  for (const item of summaries) {
+    const parentId = item.parentSessionId
+    if (parentId && parentId !== item.id && byId.has(parentId)) {
+      const siblings = childrenByParent.get(parentId)
+      if (siblings) siblings.push(item)
+      else childrenByParent.set(parentId, [item])
+    } else {
+      roots.push(item)
+    }
+  }
+
+  const ordered: ConversationSummary[] = []
+  const visited = new Set<string>()
+  const visit = (item: ConversationSummary, depth: number) => {
+    if (visited.has(item.id)) return
+    visited.add(item.id)
+    ordered.push({ ...item, forkDepth: depth })
+    const children = childrenByParent.get(item.id)
+    if (!children) return
+    for (const child of children) {
+      visit(child, depth + 1)
+    }
+  }
+
+  for (const root of roots) visit(root, 0)
+  for (const item of summaries) {
+    if (!visited.has(item.id)) visit(item, 0)
+  }
+  return ordered
+}
+
 export async function listConversations(deps: {
   session: ConversationSession
   storage: ProfileContext['storage']
@@ -162,6 +199,13 @@ export async function listConversations(deps: {
   const sorted = items
     .filter(item => item.turnCount > 0 && !deps.leases.isHeldElsewhere(item.id))
     .sort((left, right) => right.updatedAt - left.updatedAt)
+
+  const parentBySessionId = new Map<string, string | null>()
+  try {
+    for (const lineage of listSessionLineagesV3(join(deps.storage.conversationsV2Root, 'trees-v3'))) {
+      parentBySessionId.set(lineage.sessionId, lineage.parentSessionId ?? null)
+    }
+  } catch {}
 
   const profiles = getApiConfigProfiles(deps.configuration)
   const resolveWindow = (model: string, provider: string, usedTokens?: number): number | undefined => {
@@ -176,8 +220,9 @@ export async function listConversations(deps: {
   let repository: ConversationRepositoryV2 | undefined
   const getRepo = () => (repository ??= new ConversationRepositoryV2(deps.storage.conversationsV2Root))
 
-  return sorted.map((meta, index) => {
+  const enriched = sorted.map((meta, index): ConversationSummary => {
     const diskBytes = conversationDiskBytes(deps.storage, meta.id)
+    const parentSessionId = parentBySessionId.get(meta.id) ?? null
 
     if (meta.id === deps.session.id) {
       const status = deps.status()
@@ -202,6 +247,7 @@ export async function listConversations(deps: {
       const gitBranch = status.git.enabled ? status.git.snapshot?.branch : undefined
       return {
         ...meta,
+        parentSessionId,
         ...(sizeBytes ? { sizeBytes } : {}),
         ...(liveTokens ? { contextTokens: liveTokens, contextEstimated: status.contextTokens <= 0 } : {}),
         ...(contextWindow ? { contextWindow } : {}),
@@ -280,6 +326,7 @@ export async function listConversations(deps: {
         const contextWindow = resolveWindow(meta.model, meta.provider, detail.contextTokens)
         return {
           ...meta,
+          parentSessionId,
           ...(diskBytes > 0 ? { sizeBytes: diskBytes } : {}),
           ...(detail.contextTokens ? { contextTokens: detail.contextTokens, contextEstimated: detail.contextEstimated } : {}),
           ...(contextWindow ? { contextWindow } : {}),
@@ -294,10 +341,13 @@ export async function listConversations(deps: {
     const contextWindow = resolveWindow(meta.model, meta.provider)
     return {
       ...meta,
+      parentSessionId,
       ...(diskBytes > 0 ? { sizeBytes: diskBytes } : {}),
       ...(contextWindow ? { contextWindow } : {}),
     }
   })
+
+  return groupForkedConversations(enriched)
 }
 
 export async function openManagedConversationSession(deps: {
@@ -350,7 +400,8 @@ export async function openManagedConversationSession(deps: {
 export async function replaceManagedConversationSession(deps: {
   previous: ConversationSession
   conversationId: string | undefined
-  reason: 'new' | 'switched'
+  reason: 'new' | 'switched' | 'forked'
+  fallbackTitle?: string
   leases: InstanceLeases
   isDisposed: () => boolean
   openNext: () => Promise<ConversationSession>
@@ -370,7 +421,7 @@ export async function replaceManagedConversationSession(deps: {
     return
   }
   deps.activateSession(next, meta)
-  deps.emit({ type: 'conversation', reason: deps.reason, conversationId: next.id, title: meta?.title, turns: next.turns() })
+  deps.emit({ type: 'conversation', reason: deps.reason, conversationId: next.id, title: meta?.title ?? deps.fallbackTitle, turns: next.turns() })
   try { await deps.previous.dispose() }
   catch (error) { deps.emit({ type: 'persistence', error: error instanceof Error ? error.message : String(error) }) }
   finally { deps.leases.release(deps.previous.id) }

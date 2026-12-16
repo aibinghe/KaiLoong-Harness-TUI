@@ -77,8 +77,8 @@ describe('TerminalHost', () => {
     })
     expect(host.status().reasoning).toBeUndefined()
     access.session.runtime.toolExecutor.setCapabilityProfile('workspace-write')
-    access.session.engine.setMode('plan')
-    expect(host.status()).toMatchObject({ mode: 'plan', approvalPolicy: 'agent', capabilityProfile: 'workspace-write' })
+    access.session.engine.setMode('vibe')
+    expect(host.status()).toMatchObject({ mode: 'vibe', approvalPolicy: 'agent', capabilityProfile: 'workspace-write' })
     expect(host.config).toEqual(configured)
     expect(provider.requests).toHaveLength(0)
   })
@@ -236,14 +236,14 @@ describe('TerminalHost', () => {
   it('asks for approval before running a command and continues after allow-once', async () => {
     const host = await openHost()
     provider.enqueue(
-      { toolCalls: [{ name: 'run_command', arguments: { command: 'echo terminal-approval-ok' } }] },
+      { toolCalls: [{ name: 'run_command', arguments: { command: 'touch approval.tmp && echo terminal-approval-ok' } }] },
       { text: 'The command printed its marker.' },
     )
     const request = waitFor(host, asked)
     const done = waitFor(host, settled)
     host.submit('Run the marker command')
     const { event } = await request
-    expect(event.command).toBe('echo terminal-approval-ok')
+    expect(event.command).toBe('touch approval.tmp && echo terminal-approval-ok')
     expect(event.options).toContain('allow-session')
     expect(host.respond(event.requestId!, 'allow-once')).toBe(true)
     await done
@@ -254,7 +254,7 @@ describe('TerminalHost', () => {
   it('returns a permission error to the model when the user denies', async () => {
     const host = await openHost()
     provider.enqueue(
-      { toolCalls: [{ name: 'run_command', arguments: { command: 'echo should-not-run' } }] },
+      { toolCalls: [{ name: 'run_command', arguments: { command: 'touch should-not-run.tmp && echo should-not-run' } }] },
       { text: 'Understood, I will not run it.' },
     )
     const request = waitFor(host, asked)
@@ -303,7 +303,7 @@ describe('TerminalHost', () => {
 
     const other = await openHost()
     expect((await other.listConversations()).map(item => item.id)).not.toContain(id)
-    await expect(other.switchConversation(id)).rejects.toThrow(/another FluxAgent terminal/)
+    await expect(other.switchConversation(id)).rejects.toThrow(/another KaiLoong Harness terminal/)
   })
 
   it('takes a pending draft back with its original attachment labels and shell output', async () => {
@@ -357,7 +357,7 @@ describe('TerminalHost', () => {
     await first.newConversation()
     first.setApprovalPolicy('full')
     provider.enqueue(
-      { toolCalls: [{ name: 'search_history', arguments: { query: 'AURORA_MEM_992' } }] },
+      { toolCalls: [{ name: 'call_tool', arguments: { name: 'memory', arguments: { action: 'search_history', query: 'AURORA_MEM_992' } } }] },
       { text: 'Found historical sentinel.' },
     )
     const done2 = waitFor(first, settled)
@@ -601,5 +601,81 @@ describe('TerminalHost', () => {
     const afterTamper = host.hooksStatus()
     expect(afterTamper.workspaceTrusted).toBe(false)
     expect(afterTamper.bundle.digest).not.toBe(before.bundle.digest)
+  })
+
+  it('forks independent branch sessions without mutating parent and groups parent → child in listConversations()', async () => {
+    provider.enqueue({ text: 'Shared reply 1' })
+    const host = await openHost()
+    const parentId = host.conversationId
+
+    const settled1 = waitFor(host, settled)
+    host.submit('Shared prompt 1')
+    await settled1
+
+    // Fork into Branch B and switch to it
+    const forkB = await host.forkSession({ title: '方向B' })
+    expect(forkB.sessionId).not.toBe(parentId)
+    expect(forkB.parentSessionId).toBe(parentId)
+    expect(forkB.title).toBe('方向B')
+    expect(forkB.turnCount).toBe(2)
+    expect(forkB.stayed).toBe(false)
+    expect(host.conversationId).toBe(forkB.sessionId)
+    expect(host.turns().some(t => t.content.includes('Shared reply 1'))).toBe(true)
+
+    // Continue in Branch B
+    provider.enqueue({ text: 'Branch B reply 2' })
+    const settledB = waitFor(host, settled)
+    host.submit('Branch B prompt 2')
+    await settledB
+    expect(host.turns().some(t => t.content.includes('Branch B reply 2'))).toBe(true)
+
+    // Switch back to Parent A — must be completely untouched by Branch B
+    await host.switchConversation(parentId)
+    expect(host.conversationId).toBe(parentId)
+    expect(host.turns().some(t => t.content.includes('Shared reply 1'))).toBe(true)
+    expect(host.turns().some(t => t.content.includes('Branch B reply 2'))).toBe(false)
+
+    // Continue in Parent A — must not affect Branch B
+    provider.enqueue({ text: 'Parent A reply 2' })
+    const settledA = waitFor(host, settled)
+    host.submit('Parent A prompt 2')
+    await settledA
+    expect(host.turns().some(t => t.content.includes('Parent A reply 2'))).toBe(true)
+
+    // Fork Branch C with stay: true — stays in Parent A while persisting Branch C
+    const forkC = await host.forkSession({ title: '方向C', stay: true })
+    expect(forkC.sessionId).not.toBe(parentId)
+    expect(forkC.sessionId).not.toBe(forkB.sessionId)
+    expect(forkC.parentSessionId).toBe(parentId)
+    expect(forkC.title).toBe('方向C')
+    expect(forkC.stayed).toBe(true)
+    expect(host.conversationId).toBe(parentId)
+
+    // Verify listConversations() groups Parent A followed immediately by its child branches
+    const list = await host.listConversations()
+    const parentIdx = list.findIndex(item => item.id === parentId)
+    const branchBIdx = list.findIndex(item => item.id === forkB.sessionId)
+    const branchCIdx = list.findIndex(item => item.id === forkC.sessionId)
+    expect(parentIdx).toBeGreaterThanOrEqual(0)
+    expect(branchBIdx).toBeGreaterThan(parentIdx)
+    expect(branchCIdx).toBeGreaterThan(parentIdx)
+    expect(Math.abs(branchBIdx - branchCIdx)).toBe(1)
+    expect(list[parentIdx]!.forkDepth).toBe(0)
+    expect(list[branchBIdx]!.parentSessionId).toBe(parentId)
+    expect(list[branchBIdx]!.forkDepth).toBe(1)
+    expect(list[branchBIdx]!.title).toBe('方向B')
+    expect(list[branchCIdx]!.parentSessionId).toBe(parentId)
+    expect(list[branchCIdx]!.forkDepth).toBe(1)
+    expect(list[branchCIdx]!.title).toBe('方向C')
+
+    // Switch back to Branch B and confirm Parent A's continuation did not bleed into Branch B
+    await host.switchConversation(forkB.sessionId)
+    expect(host.turns().some(t => t.content.includes('Branch B reply 2'))).toBe(true)
+    expect(host.turns().some(t => t.content.includes('Parent A reply 2'))).toBe(false)
+
+    // Switch to Branch C (created with stay: true) and confirm it has Parent A's turns at fork time
+    await host.switchConversation(forkC.sessionId)
+    expect(host.turns().some(t => t.content.includes('Parent A reply 2'))).toBe(true)
+    expect(host.turns().some(t => t.content.includes('Branch B reply 2'))).toBe(false)
   })
 })

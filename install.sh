@@ -108,12 +108,12 @@ install_from_source() {
 }
 
 if [ -n "$LOCAL_TARBALL" ]; then
-  log "Installing FluxAgent TUI from local bundle: $LOCAL_TARBALL"
+  log "Installing KaiLoong Harness from local bundle: $LOCAL_TARBALL"
   install_from_tarball "$LOCAL_TARBALL"
 elif [ "$FROM_SOURCE" -eq 1 ]; then
   install_from_source
 else
-  command -v curl >/dev/null 2>&1 || fail "curl is required to download FluxAgent TUI."
+  command -v curl >/dev/null 2>&1 || fail "curl is required to download KaiLoong Harness."
   if [ "$VERSION" = "latest" ]; then
     BASE_URL="https://github.com/${REPO}/releases/latest/download"
   else
@@ -121,7 +121,7 @@ else
   fi
   ARCHIVE_PATH="$WORK_TMP/fluxagent-tui.tar.gz"
   SUMS_PATH="$WORK_TMP/SHA256SUMS.txt"
-  log "Downloading FluxAgent TUI (${VERSION}) from ${REPO}..."
+  log "Downloading KaiLoong Harness (${VERSION}) from ${REPO}..."
   if curl -fsSL "${BASE_URL}/fluxagent-tui.tar.gz" -o "$ARCHIVE_PATH"; then
     if curl -fsSL "${BASE_URL}/SHA256SUMS.txt" -o "$SUMS_PATH" 2>/dev/null; then
       verify_sha256 "$ARCHIVE_PATH" "$SUMS_PATH"
@@ -134,7 +134,7 @@ else
 fi
 
 mkdir -p "$BIN_DIR"
-LAUNCHER="$BIN_DIR/fluxagent"
+LAUNCHER="$BIN_DIR/kl"
 cat > "$LAUNCHER" <<EOF
 #!/usr/bin/env bash
 exec node "${INSTALL_DIR}/dist/cli.mjs" "\$@"
@@ -146,11 +146,11 @@ log "Installed ${INSTALLED_VER} -> ${LAUNCHER}"
 
 case ":${PATH}:" in
   *":${BIN_DIR}:"*)
-    printf '\nRun \033[1mfluxagent\033[0m in any project directory to start.\n'
+    printf '\nRun \033[1mkl\033[0m in any project directory to start.\n'
     ;;
   *)
     printf '\nAdd \033[1m%s\033[0m to your PATH:\n' "$BIN_DIR"
     printf '  export PATH="%s:$PATH"\n\n' "$BIN_DIR"
-    printf 'Then run \033[1mfluxagent\033[0m in any project directory to start.\n'
+    printf 'Then run \033[1mkl\033[0m in any project directory to start.\n'
     ;;
 esac

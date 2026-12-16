@@ -302,8 +302,8 @@ export function renderDiffLine(line: DiffPreviewLine, availableWidth: number, la
 
 const FILE_LINK_TOOLS: ReadonlySet<string> = new Set([
   'read_file',
-  'list_directory',
-  ...[...MUTATING_FILE_TOOLS].filter(name => name !== 'delete_file'),
+  'code_navigation',
+  ...MUTATING_FILE_TOOLS,
 ])
 
 function linkToolTarget(call: ToolCall, shownText: string, workspacePath?: string): string {
@@ -371,6 +371,42 @@ function withDisclosure(
   }))
 }
 
+function paintToolVerb(toolName: string, text: string): string {
+  if (toolName === 'run_command' || toolName === 'terminal') return theme.brandBold(text)
+  if (toolName === 'read_file' || toolName === 'read_image') return theme.focusBold(text)
+  if (toolName === 'edit_file' || toolName === 'write_file' || toolName === 'multi_edit' || toolName === 'apply_patch') {
+    return theme.bold(theme.ok(text))
+  }
+  if (toolName === 'tool_search' || toolName === 'call_tool' || toolName === 'web' || toolName === 'agent' || toolName === 'memory') {
+    return theme.bold(theme.agent(text))
+  }
+  return theme.heading(text)
+}
+
+function paintCommandEvidenceLine(line: string, failed: boolean): string {
+  if (!failed) return theme.muted(line)
+  const trimmed = line.trimStart()
+  if (/^(?:Error\b|fatal:|panic:|Traceback\b|\[Command timed out|Command timed out|stderr:\s*$)/i.test(trimmed)) {
+    return theme.error(line)
+  }
+  return theme.muted(line)
+}
+
+const INLINE_THINKING_RE = /<(?:thinking|think|reasoning)>([\s\S]*?)(?:<\/(?:thinking|think|reasoning)>|$)/gi
+
+function extractInlineThinkingBlocks(raw: string): { thoughts: string[]; prose: string } {
+  if (!/<(?:thinking|think|reasoning)>/i.test(raw)) {
+    return { thoughts: [], prose: raw }
+  }
+  const thoughts: string[] = []
+  const prose = raw.replace(INLINE_THINKING_RE, (_match, inner: string) => {
+    const cleaned = inner.replace(/\s+/g, ' ').trim()
+    if (cleaned) thoughts.push(cleaned)
+    return ''
+  }).replace(/^\s*\n+/, '').trimEnd()
+  return { thoughts, prose }
+}
+
 function toolRows(block: Extract<Block, { kind: 'tool' }>, options: TranscriptPresentationOptions): TranscriptRow[] {
   const { width } = options
   const selected = options.selectedBlockId === block.id
@@ -393,15 +429,18 @@ function toolRows(block: Extract<Block, { kind: 'tool' }>, options: TranscriptPr
   const interrupted = block.status === 'interrupted'
 
   const elapsedMs = (options.spinnerFrame ?? 0) * 50
+  const exit = command?.process.state === 'exited' ? command.process.exitCode : undefined
+  const isNonZeroExit = failed && isShellCall && typeof exit === 'number' && exit !== 0
   const marker = block.status === 'running'
     ? runningToolBullet(elapsedMs, options.reducedMotion)
     : declined || interrupted
       ? theme.muted(glyphs.bullet)
-      : failed
-        ? theme.error(glyphs.bullet)
-        : theme.ok(glyphs.bullet)
+      : isNonZeroExit
+        ? theme.warning(glyphs.bullet)
+        : failed
+          ? theme.error(glyphs.bullet)
+          : theme.ok(glyphs.bullet)
 
-  const exit = command?.process.state === 'exited' ? command.process.exitCode : undefined
   const status = declined
     ? (en() ? '· Denied' : '· 已拒绝')
     : interrupted
@@ -411,9 +450,9 @@ function toolRows(block: Extract<Block, { kind: 'tool' }>, options: TranscriptPr
         : command?.process.state === 'running'
           ? (en() ? '· background' : '· 后台运行')
           : ''
-  const statusPaint = declined ? theme.muted : failed ? theme.error : interrupted ? theme.warning : theme.muted
+  const statusPaint = declined ? theme.muted : isNonZeroExit ? theme.warning : failed ? theme.error : interrupted ? theme.warning : theme.muted
   const statusText = status ? statusPaint(status) : ''
-  const verb = theme.heading(sanitizeTerminalText(title.verb))
+  const verb = paintToolVerb(block.call.name, sanitizeTerminalText(title.verb))
 
   const connector = theme.muted(glyphs.connector)
   const indent = glyphs.connectorIndent
@@ -493,7 +532,7 @@ function toolRows(block: Extract<Block, { kind: 'tool' }>, options: TranscriptPr
       firstResult = false
     }
     appendEvidence(context.join('\n'), 'metadata', theme.muted)
-    appendEvidence(output, 'output', failed ? theme.error : text => text)
+    appendEvidence(output, 'output', failed && !isShellCall ? theme.error : text => text)
     if (result && !rows.length) appendEvidence(en() ? '(No output)' : '（无输出）', 'empty', theme.muted)
     return rows
   }
@@ -544,18 +583,18 @@ function toolRows(block: Extract<Block, { kind: 'tool' }>, options: TranscriptPr
       const rawPreview = (output || (en() ? '(No output)' : '（无输出）')).replace(/\n$/, '')
       const logicalLines = rawPreview.split('\n')
       const previewLineCap = Math.max(1, Math.min(evidenceWidth, 108))
-      const paintPreview = failed ? theme.error : theme.muted
       let charOffset = 0
       const evidence: TranscriptRow[] = logicalLines.map((rawLine, idx) => {
         const safeLine = rawLine.replace(/\t/g, '  ')
         if (displayWidth(safeLine) > previewLineCap) anyLineClipped = true
         const clipped = truncateAnsi(safeLine, previewLineCap, '…')
         const rowPrefix = idx === 0 ? connector : indent
+        const painted = isShellCall ? paintCommandEvidenceLine(clipped, failed) : (failed ? theme.error(clipped) : theme.muted(clipped))
         const row: TranscriptRow = {
           id: `${block.id}:preview:line:${idx}`,
           blockId: block.id,
           kind: 'tool',
-          text: truncateAnsi(`${rowPrefix}${paintPreview(clipped)}`, width, '…'),
+          text: truncateAnsi(`${rowPrefix}${painted}`, width, '…'),
           sourceOffset: charOffset,
           sourceLine: idx,
         }
@@ -674,7 +713,7 @@ function renderSingleBlock(
 
   switch (block.kind) {
     case 'user': {
-      const prefix = theme.muted(`${glyphs.prompt} `)
+      const prefix = theme.brand(`${glyphs.prompt} `)
       const rawRows = linesFor(block, sanitizeTerminalText(block.text), Math.max(1, width - 1), prefix, '  ')
       if (rawRows.length > 8 && !expanded) {
         const shown = rawRows.slice(0, 3).map(row => ({
@@ -709,13 +748,30 @@ function renderSingleBlock(
       }
     }
     case 'assistant': {
-      const marker = block.continuation ? '  ' : `${glyphs.bullet} `
-      const rendered = markdownRows(block, block.text, width, Boolean(block.streaming), previous, marker, '  ')
-      if (!block.interrupted || !rendered.rows.length) return rendered
+      const { thoughts, prose } = extractInlineThinkingBlocks(block.text)
+      const thoughtRows: TranscriptRow[] = thoughts.map((thought, idx) => ({
+        id: `${block.id}:inline-thinking:${idx}`,
+        blockId: block.id,
+        kind: 'thinking',
+        text: truncateAnsi(
+          `${theme.agent(glyphs.thinking)} ${theme.mutedItalic(truncateAnsi(sanitizeTerminalText(thought), Math.max(8, width - 4), '…'))}`,
+          width,
+          '…',
+        ),
+        sourceOffset: -1,
+        sourceLine: -1,
+      }))
+      if (!prose.trim()) {
+        return { rows: thoughtRows }
+      }
+      const marker = block.continuation ? '  ' : `${theme.brand(glyphs.bullet)} `
+      const rendered = markdownRows(block, prose, width, Boolean(block.streaming), previous, marker, '  ')
+      const combinedRows = [...thoughtRows, ...rendered.rows]
+      if (!block.interrupted || !combinedRows.length) return { ...rendered, rows: combinedRows }
       return {
         ...rendered,
         rows: [
-          ...rendered.rows,
+          ...combinedRows,
           {
             id: `${block.id}:interrupted`,
             blockId: block.id,

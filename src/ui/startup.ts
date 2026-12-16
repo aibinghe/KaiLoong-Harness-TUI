@@ -1,8 +1,8 @@
 import { homedir } from 'node:os'
 import type { HostStatus } from '../host/terminalHost'
-import { getLocale, t } from '../i18n'
-import { displayWidth, middleTruncate, padEndAnsi, truncateAnsi } from '../terminal/index.js'
-import { FLUX_MARK_COMPACT, FLUX_MARK_TIGHT } from './brandMark.js'
+import { t } from '../i18n'
+import { displayWidth, middleTruncate, truncateAnsi } from '../terminal/index.js'
+import { KAILOONG_MARK_COMPACT, KAILOONG_MARK_TIGHT, KAILOONG_MARK_WIDE, paintBrandMark } from './brandMark.js'
 import { glyphs, theme } from './theme.js'
 import { sanitizeTerminalText } from './toolPresentation.js'
 
@@ -32,7 +32,7 @@ function accessLabel(profile: HostStatus['capabilityProfile']): string {
 export function permissionBadge(status: Pick<HostStatus, 'approvalPolicy' | 'capabilityProfile'>, compact = false): string {
   const policy = status.approvalPolicy
   const text = t(policy === 'full' ? 'identity.approval.full' : policy === 'agent' ? 'identity.approval.agent' : 'identity.approval.ask')
-  const paint = policy === 'full' ? theme.error : policy === 'agent' ? theme.agent : theme.ok
+  const paint = policy === 'full' ? theme.warning : policy === 'agent' ? theme.agent : theme.ok
   const icon = policy === 'full' ? '!' : policy === 'agent' ? '◇' : '✓'
   const label = paint(`${icon} ${text}`)
   if (compact) return label
@@ -66,21 +66,11 @@ export interface StartupHeaderOptions {
   status: HostStatus
 }
 
-function paintMarkRow(row: string, index: number, total: number): string {
-  return index === total - 1 ? theme.brandDeep(row) : theme.brand(row)
-}
-
-/**
- * Borderless Condensed Startup Header modelled on Claude Code `CondensedLogo` + `LogoV2`
- * and Codex CLI `session.rs`:
- * - Wide (>= 88 cols): Brand emblem + 3-line session identity | subtle `│` | 3-line quick guide.
- * - Medium (44..87 cols): Brand emblem + 3..4-line session identity.
- * - Narrow (< 44 cols): Crisp stacked text lines spending 100% of width on live session facts.
- */
+/** Keep session details aligned beside the mark, or use the full width below 44 columns. */
 export function startupHeader({ width, maxRows, version, workspacePath, status }: StartupHeaderOptions): string[] {
   if (maxRows < 3 || width < 20) return []
 
-  const title = theme.heading('FluxAgent') + (version ? theme.muted(` v${plain(version)}`) : '')
+  const title = theme.heading('KaiLoong Harness') + (version ? theme.muted(` v${plain(version)}`) : '')
   const providerName = PROVIDERS[status.provider] ?? (status.provider === 'custom' ? t('identity.provider.custom') : plain(status.provider))
   const providerPart = providerName ? `${providerName} · API` : 'API'
   const reasoning = reasoningLabel(status)
@@ -89,12 +79,15 @@ export function startupHeader({ width, maxRows, version, workspacePath, status }
     ? `${plain(status.git.snapshot.branch)}${status.git.snapshot.clean ? '' : '*'}`
     : ''
 
-  const mark = width >= 54 && maxRows >= 4 ? FLUX_MARK_COMPACT : width >= 44 && maxRows >= 3 ? FLUX_MARK_TIGHT : null
+  const mark = width >= 54 && maxRows >= 4
+    ? KAILOONG_MARK_WIDE
+    : width >= 50 && maxRows >= 3
+      ? KAILOONG_MARK_COMPACT
+      : width >= 44 && maxRows >= 3
+        ? KAILOONG_MARK_TIGHT
+        : null
   const markPrefixWidth = mark ? mark.width + 2 : 0
-  const showQuickGuide = width >= 92 && maxRows >= 4 && Boolean(mark)
-  const guideWidth = showQuickGuide ? Math.min(36, Math.floor(width * 0.36)) : 0
-  const dividerWidth = showQuickGuide ? 5 : 0
-  const infoWidth = Math.max(12, width - markPrefixWidth - dividerWidth - guideWidth)
+  const infoWidth = Math.max(12, width - markPrefixWidth)
 
   const reasoningPart = reasoning ? ` · ${theme.brand(reasoning)}` : ''
   const providerSuffix = theme.muted(` · ${providerPart}`)
@@ -131,37 +124,18 @@ export function startupHeader({ width, maxRows, version, workspacePath, status }
     infoLines = candidate.slice(0, maxRows)
   }
 
-  const leftRows = infoLines.map((line, index) => {
-    if (!mark) return line
-    const art = mark.rows[index] ?? ' '.repeat(mark.width)
-    return `${paintMarkRow(art, index, mark.height)}  ${line}`
-  })
+  if (!mark) return infoLines
 
-  if (!showQuickGuide) return leftRows
-
-  const zh = getLocale() === 'zh-CN'
-  const guideLines = zh
-    ? [
-        theme.focusBold('快捷操作'),
-        theme.muted('/ 命令与技能 · @ 引用文件 · ! 终端'),
-        theme.muted('Shift+Tab 切换模式 · Alt+O 全文检索'),
-        theme.muted('Ctrl+R 历史输入 · ? 键盘快捷键'),
-      ]
-    : [
-        theme.focusBold('Quick Guide'),
-        theme.muted('/ commands · @ files · ! shell'),
-        theme.muted('Shift+Tab mode · Alt+O transcript'),
-        theme.muted('Ctrl+R history · ? shortcuts'),
-      ]
-
-  const leftColWidth = markPrefixWidth + infoWidth
-  const totalRows = Math.max(leftRows.length, Math.min(maxRows, guideLines.length))
-  const combined: string[] = []
-  const dividerGlyph = theme.muted('│')
-  for (let row = 0; row < totalRows; row++) {
-    const left = padEndAnsi(leftRows[row] ?? '', leftColWidth)
-    const right = truncateAnsi(guideLines[row] ?? '', guideWidth, '…')
-    combined.push(`${left}  ${dividerGlyph}  ${right}`)
+  const paintedMark = paintBrandMark(mark)
+  const totalRows = Math.min(maxRows, Math.max(infoLines.length, paintedMark.length))
+  const textOffset = totalRows > infoLines.length ? Math.floor((totalRows - infoLines.length) / 2) : 0
+  const blankArt = ' '.repeat(mark.width)
+  const rows: string[] = []
+  for (let index = 0; index < totalRows; index++) {
+    const art = paintedMark[index] ?? blankArt
+    const infoIndex = index - textOffset
+    const info = infoIndex >= 0 && infoIndex < infoLines.length ? infoLines[infoIndex]! : ''
+    rows.push(info ? `${art}  ${info}` : art)
   }
-  return combined
+  return rows
 }

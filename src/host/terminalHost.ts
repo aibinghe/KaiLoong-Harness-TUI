@@ -12,7 +12,8 @@ import type { WorkspaceDiffSnapshot } from './diffSnapshot'
 import { WorkspaceFileIndex, appendWorkspaceMemoryNote, collectWorkRunTasks, conversationDiskBytes, listConversations, loadWorkspaceMemoryFiles, openManagedConversationSession, replaceManagedConversationSession, sessionSizeBytes } from './conversationCatalogReader'
 import type { ConversationSession, RunSettlement } from './conversationSession'
 import { ExecutionGovernance, bootstrapHostProfileAndBinding } from './executionGovernance'
-import type { ClipboardContent, ConversationSummary, HostEvent, HostStatus, McpServerStatus, MemoryFile, ModelChoices, ModelConnectionInput, PendingPrompt, ProjectMcpTrust, QueuedDraft, RetryableTurnInfo, RewindExecutionResult, RewindMode, SkillCommand, SubAgentInspectDetail, SubAgentInspectSummary, SubAgentModelSlot, SubAgentRoutingState, SubmitOptions, SubmitResult, TaskItem, TerminalHooksState, TerminalHostOptions, TerminalSandboxState, TrustProjectExecutionResult, TurnDiffStats } from './hostTypes'
+import type { ClipboardContent, ConversationSummary, ForkSessionOptions, ForkSessionResult, HostEvent, HostStatus, McpServerStatus, MemoryFile, ModelChoices, ModelConnectionInput, PendingPrompt, ProjectMcpTrust, QueuedDraft, RetryableTurnInfo, RewindExecutionResult, RewindMode, SkillCommand, SubAgentInspectDetail, SubAgentInspectSummary, SubAgentModelSlot, SubAgentRoutingState, SubmitOptions, SubmitResult, TaskItem, TerminalHooksState, TerminalHostOptions, TerminalSandboxState, TrustProjectExecutionResult, TurnDiffStats } from './hostTypes'
+import { getLocale } from '../i18n'
 import { InstanceLeases } from './instanceLease'
 import { applySessionRuntimeOverrides, buildReasoningEffortConfig, compactSessionContext, computeHostStatus, discoverModels, isModelConfigured, modelChoices, readDetailedTokenUsage, reconcileConfiguredModelInBackground, resolveNextCapabilityForApproval, saveModelConnection, selectModel, switchConnection } from './modelConnectionManager'
 import { findIncompleteTrailingUserTurn, inspectRewindDiff, rewindWithOptions } from './rewindPlanner'
@@ -235,10 +236,10 @@ export class TerminalHost {
   }
 
   cyclePermissionMode(): void {
-    const engine = this.session.engine
-    if (engine.getMode() === 'plan') { this.setMode('vibe'); this.setApprovalPolicy('ask') }
-    else if (engine.getApprovalPolicy() === 'ask') this.setApprovalPolicy('agent')
-    else { this.setMode('plan'); this.emit({ type: 'config' }) }
+    const policy = this.session.engine.getApprovalPolicy()
+    if (policy === 'ask') this.setApprovalPolicy('agent')
+    else if (policy === 'agent') this.setApprovalPolicy('full')
+    else this.setApprovalPolicy('ask')
   }
 
   usage(): { input: number; output: number } { return this.session.engine.getTokenUsage() }
@@ -322,7 +323,7 @@ export class TerminalHost {
     return inspectRewindDiff(this.session.turns(), this.workspacePath, this.checkpointStore, fromTurnId, toTurnId)
   }
 
-  rewindWithOptions(turnId: string, mode: RewindMode = 'conversation'): RewindExecutionResult {
+  rewindWithOptions(turnId: string, mode: RewindMode = 'conversation', previewId?: string): RewindExecutionResult {
     this.assertIdle()
     if (this.shellRunner.running) throw new Error('A shell command is still running')
     return rewindWithOptions({
@@ -335,10 +336,70 @@ export class TerminalHost {
         this.retryableTurn = null
         this.emit({ type: 'conversation', reason: 'rewound', conversationId: this.session.id, turns: this.session.turns() })
       },
-    }, turnId, mode)
+    }, turnId, mode, previewId)
   }
 
   rewindTo(turnId: string): string { return this.rewindWithOptions(turnId, 'conversation').prompt ?? '' }
+
+  async forkSession(options?: ForkSessionOptions): Promise<ForkSessionResult> {
+    this.assertIdle()
+    if (this.shellRunner.running) throw new Error('A shell command is still running')
+    const currentTurns = this.session.turns()
+    const nonSystemTurns = currentTurns.filter(turn => turn.role !== 'system')
+    if (nonSystemTurns.length === 0) {
+      throw new Error(
+        getLocale() === 'zh-CN'
+          ? '当前会话还没有对话记录，先发送一条消息后再创建分支'
+          : 'Cannot fork an empty session; send at least one message first',
+      )
+    }
+
+    this.session.flush()
+    const parentSessionId = this.session.id
+    const newSessionId = `terminal-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
+    const explicitTitle = options?.title?.trim()
+    let title = explicitTitle
+    if (!title) {
+      const parentMetaTitle = this.session.conversations.getCatalogMeta().title?.trim()
+      const firstUser = nonSystemTurns.find(turn => turn.role === 'user' && !turn.metadata?.internal)?.content.replace(/\s+/g, ' ').trim()
+      const baseTitle = (parentMetaTitle || firstUser || (getLocale() === 'zh-CN' ? '未命名会话' : 'Untitled')).slice(0, 64)
+      const suffix = getLocale() === 'zh-CN' ? ' (分支)' : ' (branch)'
+      title = `${baseTitle}${suffix}`
+    }
+
+    const forked = this.session.engine.forkSessionToNew({
+      newSessionId,
+      title,
+      fromTurnId: options?.fromTurnId ?? null,
+    })
+
+    if (options?.stay) {
+      const forkedSession = await this.openSession(newSessionId, this.session.engine.getMode())
+      try {
+        await forkedSession.conversations.renameAsync(newSessionId, title, 'custom')
+        forkedSession.conversations.rewriteCurrentSnapshot()
+      } finally {
+        try { await forkedSession.dispose() }
+        finally { this.leases.release(newSessionId) }
+      }
+      return {
+        sessionId: newSessionId,
+        parentSessionId,
+        title,
+        turnCount: forked.turns.length,
+        stayed: true,
+      }
+    }
+
+    await this.replaceSession(newSessionId, 'forked', title)
+    return {
+      sessionId: newSessionId,
+      parentSessionId,
+      title,
+      turnCount: forked.turns.length,
+      stayed: false,
+    }
+  }
 
   skills(): SkillCommand[] {
     return this.session.runtime.skillRuntime.getAll()
@@ -543,13 +604,13 @@ export class TerminalHost {
     }
   }
 
-  private replaceSession(conversationId: string | undefined, reason: 'new' | 'switched'): Promise<void> {
+  private replaceSession(conversationId: string | undefined, reason: 'new' | 'switched' | 'forked', fallbackTitle?: string): Promise<void> {
     if (this.disposed) return Promise.reject(new Error('The terminal session is closed'))
     if (this.sessionChange) return Promise.reject(new Error('A conversation is already opening'))
     if (this.session.isBusy()) return Promise.reject(new Error('A task is still running'))
     const previous = this.session
     const pending = replaceManagedConversationSession({
-      previous, conversationId, reason, leases: this.leases,
+      previous, conversationId, reason, fallbackTitle, leases: this.leases,
       isDisposed: () => this.disposed,
       openNext: () => this.openSession(conversationId, previous.engine.getMode()),
       activateSession: next => {

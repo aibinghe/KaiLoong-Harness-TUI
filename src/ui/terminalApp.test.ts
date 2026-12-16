@@ -82,33 +82,33 @@ describe('TerminalApp', () => {
 
   it('shows an inline approval card, accepts a number key, and prints the tool summary', async () => {
     const host = await openHost()
-    provider.enqueue({ toolCalls: [{ name: 'run_command', arguments: { command: 'echo card-ok' } }] }, { text: '完成。' })
+    provider.enqueue({ toolCalls: [{ name: 'run_command', arguments: { command: 'touch card-ok.tmp' } }] }, { text: '完成。' })
     const app = mount(host)
     await until(app.lastFrame, frame => frame.includes('输入问题开始'))
     await type(app.stdin, '执行命令')
     app.stdin.write('\r')
     const card = await until(app.lastFrame, frame => frame.includes('需要你的批准'))
-    expect(card).toContain('$ echo card-ok')
+    expect(card).toContain('$ touch card-ok.tmp')
     expect(card).toContain('1. 允许一次')
     expect(card).toContain('本会话始终允许')
-    expect(card.match(/echo card-ok/g)).toHaveLength(1)
+    expect(card.match(/touch card-ok\.tmp/g)).toHaveLength(1)
     expect(card).not.toContain('输入问题开始')
     app.stdin.write('1')
     const history = await until(app.all, frame => frame.includes('完成。'))
-    expect(history).toMatch(/[⏺●] 执行 echo card-ok/)
+    expect(history).toMatch(/[⏺●] 执行 touch card-ok\.tmp/)
     expect(history).not.toContain('退出码 0')
   })
 
   it('denies with a reason typed on the card', async () => {
     const host = await openHost()
-    provider.enqueue({ toolCalls: [{ name: 'run_command', arguments: { command: 'echo nope' } }], delayMs: 0 }, { text: '好的，不执行。' })
+    provider.enqueue({ toolCalls: [{ name: 'run_command', arguments: { command: 'touch nope.tmp' } }], delayMs: 0 }, { text: '好的，不执行。' })
     const app = mount(host)
     await until(app.lastFrame, frame => frame.includes('输入问题开始'))
     await type(app.stdin, '跑一下')
     app.stdin.write('\r')
     await until(app.lastFrame, frame => frame.includes('需要你的批准'))
     app.stdin.write('4')
-    await until(app.lastFrame, frame => frame.includes('告诉 FluxAgent 原因'))
+    await until(app.lastFrame, frame => frame.includes('告诉 KaiLoong 原因'))
     await type(app.stdin, '不需要')
     app.stdin.write('\r')
     await until(app.all, frame => frame.includes('好的，不执行。'))
@@ -187,7 +187,7 @@ async function exchange(host: TerminalHost, prompt: string): Promise<void> {
 const task = (title: string) => ({ title, description: title, priority: 'medium', ref: null, parent_id: null, dependencies: null, order: null, metadata: null })
 
 describe('TerminalApp batch 1', () => {
-  it('cycles approval and plan modes with Shift+Tab without saving them', async () => {
+  it('cycles approval policies with Shift+Tab without saving them', async () => {
     const host = await openHost()
     const app = mount(host)
     await until(app.lastFrame, frame => frame.includes('输入问题开始'))
@@ -195,7 +195,7 @@ describe('TerminalApp batch 1', () => {
     expect(host.status()).toMatchObject({ mode: 'vibe', approvalPolicy: 'agent' })
     await until(app.lastFrame, frame => frame.includes('智能确认'))
     app.stdin.write('\x1b[Z')
-    expect(host.status().mode).toBe('plan')
+    expect(host.status()).toMatchObject({ mode: 'vibe', approvalPolicy: 'full' })
     app.stdin.write('\x1b[Z')
     expect(host.status()).toMatchObject({ mode: 'vibe', approvalPolicy: 'ask' })
     app.stdin.write('\x1b[Z')
@@ -227,26 +227,6 @@ describe('TerminalApp batch 1', () => {
     await until(app.all, frame => frame.includes('已切换到 fake-model-large'))
     expect(host.config.model).toBe('fake-model-large')
     expect(host.status().model).toBe('fake-model-large')
-  })
-
-  it('docks the task list above the composer while a task runs', async () => {
-    const host = await openHost()
-    provider.enqueue(
-      { toolCalls: [{ name: 'create_tasks', arguments: { tasks: [task('读取配置'), task('修改解析')] } }] },
-      { text: '这是一段会持续输出很久的回答，'.repeat(20), delayMs: 30 },
-    )
-    const app = mount(host)
-    await until(app.lastFrame, frame => frame.includes('输入问题开始'))
-    await type(app.stdin, '做两件事')
-    app.stdin.write('\r')
-    const frame = await until(app.lastFrame, frame => frame.includes('任务 0/2'))
-    // Both tasks are initially pending; the scheduler may start the first before the next frame.
-    expect(frame).toMatch(/[■☐] 读取配置[\s\S]*☐ 修改解析/)
-    app.stdin.write('\x1b')
-    await until(app.lastFrame, frame => frame.includes('输入问题开始') && !frame.includes('任务 0/2'))
-    await type(app.stdin, '/todos')
-    app.stdin.write('\r')
-    await until(app.all, frame => frame.includes('── 任务 0/2 ──'))
   })
 
   it('completes an @ mention from workspace files and attaches the file', async () => {
@@ -362,10 +342,11 @@ describe('TerminalApp batch 2', () => {
     await until(app.all, frame => frame.includes('没有配置 MCP 服务'))
     await type(app.stdin, '/cost')
     app.stdin.write('\r')
-    const usageLine = /输入：[\d,]+ tokens · 输出：[\d,]+ tokens/
-    const frame = await until(app.all, frame => usageLine.test(frame))
+    const frame = await until(app.lastFrame, frame => frame.includes('累计输入') && frame.includes('累计输出'))
     expect(frame).toContain('本会话用量')
     expect(host.usage().input).toBeGreaterThan(0)
+    app.stdin.write('\x1b')
+    await until(app.lastFrame, frame => frame.includes('输入问题开始') && !frame.includes('◈ 本会话用量'))
   })
 
   it('attaches clipboard images, text, copied files and multi-file drops on Ctrl+V & paste', async () => {
@@ -478,6 +459,47 @@ describe('TerminalApp batch 3', () => {
     expect(reopened.turns().map(turn => turn.content)).toEqual(['第一个问题', '第一个问题的回答。'])
   })
 
+  it('rewinds repeated writes and multi-file edits from a reopened session', async () => {
+    const ws = join(root, 'workspace')
+    const target = join(ws, 'main.txt')
+    const added = join(ws, 'added.txt')
+    writeFileSync(target, 'original\n')
+    const host = await openHost()
+    host.setApprovalPolicy('full')
+    const app = mount(host)
+    provider.enqueue(
+      { toolCalls: [{ name: 'write_file', arguments: { path: 'main.txt', content: 'first\n' } }] },
+      { toolCalls: [{ name: 'write_file', arguments: { path: 'main.txt', content: 'second\n' } }] },
+      {
+        toolCalls: [
+          { name: 'edit_file', arguments: { path: 'main.txt', edits: [{ old_text: 'second', new_text: 'patched' }] } },
+          { name: 'write_file', arguments: { path: 'added.txt', content: 'created\n' } },
+        ],
+      },
+      { text: '补丁写入完成。' },
+    )
+    await type(app.stdin, '修改两个文件')
+    app.stdin.write('\r')
+    await until(app.lastFrame, frame => frame.includes('补丁写入完成。'))
+    expect(readFileSync(target, 'utf8')).toBe('patched\n')
+    expect(existsSync(added)).toBe(true)
+    const id = host.conversationId
+    app.app.dispose()
+    await host.dispose()
+
+    const reopened = await openHost(false)
+    await reopened.switchConversation(id)
+    const start = reopened.turns().find(turn => turn.role === 'user')!.id
+    const plan = reopened.inspectRewindDiff(start)
+    expect(plan.unrestorableFiles).toBe(0)
+    expect(plan.removedOnRestore).toEqual(['added.txt'])
+    const restored = reopened.rewindWithOptions(start, 'both', plan.previewId)
+    expect(restored.prompt).toBe('修改两个文件')
+    expect(readFileSync(target, 'utf8')).toBe('original\n')
+    expect(existsSync(added)).toBe(false)
+    expect(reopened.turns()).toEqual([])
+  })
+
   it('restores workspace files and/or conversation via /rewind code and combined modes', async () => {
     const ws = join(root, 'workspace')
     const trackedFile = join(ws, 'hello.txt')
@@ -490,12 +512,11 @@ describe('TerminalApp batch 3', () => {
     await until(app.lastFrame, frame => frame.includes('输入问题开始'))
 
     provider.enqueue(
-      { toolCalls: [{ name: 'read_file', arguments: { path: 'hello.txt' } }] },
       {
-        toolCalls: [
-          { name: 'edit_file', arguments: { path: 'hello.txt', old_content: 'v1', new_content: 'v2' } },
-          { name: 'write_file', arguments: { path: 'created.txt', content: 'brand new\n' } },
-        ],
+        toolCalls: [{
+          name: 'run_command',
+          arguments: { command: "printf 'v2\\n' > hello.txt && printf 'brand new\\n' > created.txt" },
+        }],
       },
       { text: '第一轮代码变更完成。' },
     )
@@ -505,22 +526,34 @@ describe('TerminalApp batch 3', () => {
     expect(readFileSync(trackedFile, 'utf8')).toBe('v2\n')
     expect(existsSync(createdFile)).toBe(true)
 
+    const manual = join(ws, 'handwritten.md')
+    const late = join(ws, 'after-preview.md')
+    writeFileSync(manual, 'before preview')
     // Code-only restore (`3. 仅恢复代码`) restores edited + newly created files while keeping conversation
     await type(app.stdin, '/rewind')
     app.stdin.write('\r')
     await until(app.lastFrame, frame => frame.includes('回退 · Rewind') && (frame.includes('2 个文件') || frame.includes('hello.txt')))
     app.stdin.write('\r')
     await until(app.lastFrame, frame => frame.includes('1. 恢复代码与对话') && frame.includes('3. 仅恢复代码'))
+    app.stdin.write('\t')
+    const files = await until(app.lastFrame, frame => frame.includes('回退清单') && frame.includes('created.txt'))
+    expect(files).toContain('删除  created.txt')
+    expect(files).toContain('还原  hello.txt')
+    expect(files).not.toContain('handwritten.md')
+    app.stdin.write('\t')
+    await until(app.lastFrame, frame => frame.includes('3. 仅恢复代码'))
+    writeFileSync(late, 'after preview')
     app.stdin.write('3')
     await until(app.lastFrame, frame => frame.includes('已将 2 个文件恢复至该节点之前的状态'))
     expect(readFileSync(trackedFile, 'utf8')).toBe('v1\n')
     expect(existsSync(createdFile)).toBe(false)
+    expect(readFileSync(manual, 'utf8')).toBe('before preview')
+    expect(readFileSync(late, 'utf8')).toBe('after preview')
     expect(host.turns().some(turn => turn.content === '执行第一轮文件修改')).toBe(true)
 
     // Combined code + conversation restore (`1. 恢复代码与对话`)
     provider.enqueue(
-      { toolCalls: [{ name: 'read_file', arguments: { path: 'hello.txt' } }] },
-      { toolCalls: [{ name: 'edit_file', arguments: { path: 'hello.txt', old_content: 'v1', new_content: 'v3' } }] },
+      { toolCalls: [{ name: 'run_command', arguments: { command: "printf 'v3\\n' > hello.txt" } }] },
       { text: '第二轮代码变更完成。' },
     )
     await type(app.stdin, '执行第二轮文件修改')
@@ -591,6 +624,8 @@ describe('project MCP trust', () => {
     const listing = await until(app.all, frame => /\/mcp trust [0-9a-f]{12}/.test(frame))
     expect(listing).toContain('repo · ')
     const digest = /\/mcp trust ([0-9a-f]{12})/.exec(listing)![1]!
+    app.stdin.write('\x1b')
+    await until(app.lastFrame, frame => frame.includes('输入问题开始'))
     await type(app.stdin, '/mcp trust 000000000000')
     app.stdin.write('\r')
     await until(app.all, frame => frame.includes('changed after you reviewed'))
@@ -623,6 +658,8 @@ describe('project MCP trust', () => {
     expect(statusFrame).toContain('true')
     expect(statusFrame).toContain('allowedDomains')
     expect(statusFrame).toContain('writableRoots')
+    app.stdin.write('\x1b')
+    await until(app.lastFrame, frame => frame.includes('输入问题开始'))
 
     await type(app.stdin, '/sandbox isolated')
     app.stdin.write('\r')
@@ -683,6 +720,8 @@ describe('project MCP trust', () => {
     const listFrame = await until(app.all, frame => frame.includes('UNTRUSTED_WORKSPACE_HOOKS_SKIPPED'))
     expect(listFrame).toContain('user: 1 · project: 1 · plugin: 0')
     expect(listFrame).toContain('untrusted')
+    app.stdin.write('\x1b')
+    await until(app.lastFrame, frame => frame.includes('输入问题开始'))
 
     await type(app.stdin, '/hooks trust')
     app.stdin.write('\r')

@@ -2,7 +2,7 @@ import type { ModelPreset } from '@fluxos/models/config'
 import type { TerminalHost } from '../../host/terminalHost'
 import { t } from '../../i18n'
 import { wrapAnsi } from '../../terminal/index.js'
-import { FLUX_MARK_COMPACT } from '../brandMark.js'
+import { KAILOONG_MARK_COMPACT, paintBrandMark } from '../brandMark.js'
 import { editInput } from '../editorInput.js'
 import { emptyEditor, type EditorState } from '../editorModel.js'
 import type { InputKey } from '../input.js'
@@ -70,12 +70,13 @@ export class SetupForm implements NativeForm {
 
     if (this.step === 'provider') {
       const introLines = wrapAnsi(theme.muted(t('setup.intro')), Math.min(measure, 74))
+      const markRows = paintBrandMark(KAILOONG_MARK_COMPACT)
       const brandBlock = measure >= 60 && height >= 15
         ? [
-            `${theme.brand(FLUX_MARK_COMPACT.rows[0]!)}  ${theme.heading('FluxAgent')}`,
-            `${theme.brand(FLUX_MARK_COMPACT.rows[1]!)}  ${introLines[0] ?? ''}`,
-            `${theme.brandDeep(FLUX_MARK_COMPACT.rows[2]!)}  ${introLines[1] ?? ''}`,
-            ...introLines.slice(2).map(line => `${' '.repeat(FLUX_MARK_COMPACT.width + 2)}${line}`),
+            `${markRows[0]!}  ${theme.heading('KaiLoong Harness')}`,
+            `${markRows[1]!}  ${introLines[0] ?? ''}`,
+            `${markRows[2]!}  ${introLines[1] ?? ''}`,
+            ...introLines.slice(2).map(line => `${' '.repeat(KAILOONG_MARK_COMPACT.width + 2)}${line}`),
           ]
         : [title, '', ...introLines]
 

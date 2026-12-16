@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process'
 export type Locale = 'zh-CN' | 'en'
 
 const zh = {
-  'identity.approval.ask': '逐项确认',
+  'identity.approval.ask': '写入需确认',
   'identity.approval.agent': '智能确认',
   'identity.approval.full': '完全放行',
   'identity.access.readOnly': '只读',
@@ -25,6 +25,7 @@ const zh = {
   'identity.effort.max': '最高',
   'app.help': `命令
 /new  /resume  /rename <标题>       会话
+/branch [--stay] [名称]  /fork       从当前进度分叉出独立分支会话
 /model [模型]  /setup  /retry       模型切换 / 配置 API 连接 / 重试失败提问
 /effort  /plan  /vibe               推理强度 / 规划或执行模式
 /permissions [ask|agent|full]       审批策略
@@ -101,13 +102,13 @@ PageUp / PageDown 或滚轮浏览 · Ctrl+End 回到最新 · Ctrl+D 退出`,
   'approval.allowOnce': '允许一次',
   'approval.allowRun': '本轮任务内允许',
   'approval.allowSession': '本会话始终允许',
-  'approval.deny': '拒绝，并告诉 FluxAgent…',
-  'approval.denyReason': '告诉 FluxAgent 原因（Enter 发送，Esc 返回）',
+  'approval.deny': '拒绝，并告诉 KaiLoong…',
+  'approval.denyReason': '告诉 KaiLoong 原因（Enter 发送，Esc 返回）',
   'approval.queued': '还有 {count} 个请求等待处理',
   'approval.hint': '↑↓ 选择 · Enter 确认 · 数字键直接选择',
   'approval.hintCompact': '↑↓ 选择 · Enter 确认 · Esc 返回',
   'approval.cwd': '目录',
-  'question.title': 'FluxAgent 想问你',
+  'question.title': 'KaiLoong 想问你',
   'question.inputHint': '输入回答后按 Enter',
   'input.placeholder': '输入问题开始…',
   'input.locked': '请先处理上面的请求',
@@ -168,6 +169,11 @@ PageUp / PageDown 或滚轮浏览 · Ctrl+End 回到最新 · Ctrl+D 退出`,
   'command.todos': '显示当前任务列表',
   'mode.changed': '已切换到{mode}模式',
   'command.rewind': '回退代码和/或对话到先前的节点',
+  'command.branch': '从当前进度分叉出独立分支会话',
+  'command.fork': '从当前进度分叉出独立分支会话（/branch 别名）',
+  'branch.forked': '已创建独立分支会话「{title}」({count} 条消息)，原主会话保持不变，随时可用 /resume 切换回主会话。',
+  'branch.forkedStay': '已在后台创建独立分支会话「{title}」({count} 条消息)，当前仍停留在主会话，可用 /resume 打开该分支。',
+  'branch.busy': '当前任务还在进行，先按 Esc 停止再创建分支',
   'command.vim': '切换 vim 编辑模式',
   'command.statusline': '设置自定义状态行命令',
   'command.motion': '设置终端动效',
@@ -190,7 +196,7 @@ PageUp / PageDown 或滚轮浏览 · Ctrl+End 回到最新 · Ctrl+D 退出`,
   'export.empty': '当前会话还没有可导出的消息',
   'export.saved': '已导出会话至 {path}（{count} 个块）',
   'context.title': '上下文窗口构成',
-  'doctor.title': 'FluxAgent 环境自检',
+  'doctor.title': 'KaiLoong Harness 环境自检',
   'effort.title': '推理思考强度',
   'effort.hint': '↑↓ 选择 · Enter 确认 · 数字键 1-5 直选 · Esc 关闭',
   'effort.saved': '推理强度已切换为：{effort}',
@@ -278,7 +284,7 @@ PageUp / PageDown 或滚轮浏览 · Ctrl+End 回到最新 · Ctrl+D 退出`,
   'mcp.untrustedNotice': '这个项目自带 {count} 个 MCP 服务，未经你信任不会启动。输入 /mcp 查看',
   'mcp.settingsError': 'MCP 配置文件无法读取，其中的服务没有加载：{error}',
   'cost.title': '本会话用量',
-  'cost.body': '模型：{model}\n输入：{input} tokens · 输出：{output} tokens\n当前上下文：{context}\n金额取决于服务商定价，FluxAgent 不估算。',
+  'cost.body': '模型：{model}\n输入：{input} tokens · 输出：{output} tokens\n当前上下文：{context}\n金额取决于服务商定价，KaiLoong 不估算。',
   'image.none': '剪贴板里没有图片',
   'subagent.turn': '第 {turn} 轮',
   'permission.current': '当前审批策略：{policy}。用法：/permissions ask | agent | full',
@@ -320,7 +326,7 @@ PageUp / PageDown 或滚轮浏览 · Ctrl+End 回到最新 · Ctrl+D 退出`,
   'todos.more': '… 还有 {count} 项',
   'todos.empty': '当前没有任务列表',
   'setup.title': '配置模型服务',
-  'setup.intro': 'FluxAgent 社区版使用你自己的 API。密钥只保存在本机，只发送到你填写的服务地址。',
+  'setup.intro': 'KaiLoong Harness 社区版使用你自己的 API。密钥只保存在本机，只发送到你填写的服务地址。',
   'setup.provider': '选择服务商',
   'setup.baseUrl': '服务地址（含版本路径，例如 https://api.example.com/v1）',
   'setup.apiKey': 'API Key',
@@ -335,10 +341,10 @@ PageUp / PageDown 或滚轮浏览 · Ctrl+End 回到最新 · Ctrl+D 退出`,
   'setup.invalidUrl': '请输入不含账号、查询参数或片段的 HTTP/HTTPS 地址',
   'error.prefix': '错误：{message}',
   'error.persistence': '会话暂时无法保存：{message}',
-  'error.notTty': 'FluxAgent 终端版需要在交互式终端中运行。',
-  'cli.usage': `用法：fluxagent [选项]
-      fluxagent -p "问题" [--output-format text|json|stream-json] [--max-turns <轮数>] [--approval ask|agent|full]
-      fluxagent -p "问题" [--model <模型>] [--system-prompt <提示词>] [--allowed-tools <csv>] [--disallowed-tools <csv>] [--json-schema <json>] [-r <会话ID>]
+  'error.notTty': 'KaiLoong Harness 终端版需要在交互式终端中运行。',
+  'cli.usage': `用法：kl [选项]
+      kl -p "问题" [--output-format text|json|stream-json] [--max-turns <轮数>] [--approval ask|agent|full]
+      kl -p "问题" [--model <模型>] [--system-prompt <提示词>] [--allowed-tools <csv>] [--disallowed-tools <csv>] [--json-schema <json>] [-r <会话ID>]
 
 选项
   -c, --continue                接着当前目录最近的会话
@@ -358,7 +364,7 @@ PageUp / PageDown 或滚轮浏览 · Ctrl+End 回到最新 · Ctrl+D 退出`,
   'cli.invalidValue': '{option} 的取值无效：{value}',
   'cli.printOnly': '{option} 只能和 -p 一起使用',
   'print.noPrompt': '没有提示内容：用 -p "问题" 或通过 stdin 传入',
-  'print.notConfigured': '还没有配置模型。先运行 fluxagent 完成配置。',
+  'print.notConfigured': '还没有配置模型。先运行 kl 完成配置。',
   'print.denied': '已拒绝：{subject}（无交互模式；可用 --approval agent 或 full 放行）',
   'print.schemaInvalidJson': '最终输出不是合法 JSON（--json-schema 校验未通过）：{message}',
   'print.schemaViolation': '最终输出未通过 JSON Schema 校验：{errors}',
@@ -368,7 +374,7 @@ PageUp / PageDown 或滚轮浏览 · Ctrl+End 回到最新 · Ctrl+D 退出`,
 export type MessageKey = keyof typeof zh
 
 const en: Record<MessageKey, string> = {
-  'identity.approval.ask': 'Confirm each action',
+  'identity.approval.ask': 'Confirm writes',
   'identity.approval.agent': 'Agent approval',
   'identity.approval.full': 'Full auto',
   'identity.access.readOnly': 'read-only',
@@ -390,6 +396,7 @@ const en: Record<MessageKey, string> = {
   'identity.effort.max': 'max',
   'app.help': `Commands
 /new  /resume  /rename <title>         Conversations
+/branch [--stay] [name]  /fork         Fork current progress into an independent session
 /model [model]  /setup  /retry         Model / configure API / retry failed turn
 /effort  /plan  /vibe                  Reasoning effort / mode
 /permissions [ask|agent|full]          Approval policy
@@ -466,13 +473,13 @@ PageUp / PageDown or wheel to browse · Ctrl+End follow latest · Ctrl+D quit`,
   'approval.allowOnce': 'Allow once',
   'approval.allowRun': 'Allow for this task',
   'approval.allowSession': 'Always allow in this conversation',
-  'approval.deny': 'Deny and tell FluxAgent…',
-  'approval.denyReason': 'Tell FluxAgent why (Enter to send, Esc to go back)',
+  'approval.deny': 'Deny and tell KaiLoong…',
+  'approval.denyReason': 'Tell KaiLoong why (Enter to send, Esc to go back)',
   'approval.queued': '{count} more requests waiting',
   'approval.hint': '↑↓ select · Enter confirm · number keys select directly',
   'approval.hintCompact': '↑↓ select · Enter confirm · Esc back',
   'approval.cwd': 'directory',
-  'question.title': 'FluxAgent asks',
+  'question.title': 'KaiLoong asks',
   'question.inputHint': 'Type an answer and press Enter',
   'input.placeholder': 'Ask anything…',
   'input.locked': 'Answer the request above first',
@@ -533,6 +540,11 @@ PageUp / PageDown or wheel to browse · Ctrl+End follow latest · Ctrl+D quit`,
   'command.todos': 'Show the current task list',
   'mode.changed': 'Switched to {mode} mode',
   'command.rewind': 'Restore code and/or conversation to an earlier point',
+  'command.branch': 'Fork current progress into an independent branch session',
+  'command.fork': 'Fork current progress into an independent branch session (alias for /branch)',
+  'branch.forked': 'Created independent branch session "{title}" ({count} turns). The parent session is untouched — use /resume to switch back anytime.',
+  'branch.forkedStay': 'Created independent branch session "{title}" ({count} turns) in the background. Staying in the current session — use /resume to open it.',
+  'branch.busy': 'A task is still running; press Esc to stop before creating a branch',
   'command.vim': 'Toggle vim editing',
   'command.statusline': 'Set a custom status-line command',
   'command.motion': 'Set terminal motion',
@@ -555,7 +567,7 @@ PageUp / PageDown or wheel to browse · Ctrl+End follow latest · Ctrl+D quit`,
   'export.empty': 'No messages in this conversation to export yet',
   'export.saved': 'Exported conversation to {path} ({count} blocks)',
   'context.title': 'Context window composition',
-  'doctor.title': 'FluxAgent diagnostics',
+  'doctor.title': 'KaiLoong Harness diagnostics',
   'effort.title': 'Reasoning effort',
   'effort.hint': '↑↓ select · Enter confirm · 1-5 select directly · Esc close',
   'effort.saved': 'Reasoning effort set to: {effort}',
@@ -643,7 +655,7 @@ PageUp / PageDown or wheel to browse · Ctrl+End follow latest · Ctrl+D quit`,
   'mcp.untrustedNotice': 'This project brings {count} MCP servers; they do not start until you trust them. Type /mcp to review',
   'mcp.settingsError': 'An MCP settings file could not be read, so its servers were not loaded: {error}',
   'cost.title': 'Usage in this conversation',
-  'cost.body': 'Model: {model}\nInput: {input} tokens · Output: {output} tokens\nCurrent context: {context}\nCost depends on your provider\'s pricing; FluxAgent does not estimate it.',
+  'cost.body': 'Model: {model}\nInput: {input} tokens · Output: {output} tokens\nCurrent context: {context}\nCost depends on your provider\'s pricing; KaiLoong does not estimate it.',
   'image.none': 'No image on the clipboard',
   'subagent.turn': 'turn {turn}',
   'permission.current': 'Approval policy: {policy}. Usage: /permissions ask | agent | full',
@@ -685,7 +697,7 @@ PageUp / PageDown or wheel to browse · Ctrl+End follow latest · Ctrl+D quit`,
   'todos.more': '… {count} more',
   'todos.empty': 'No task list yet',
   'setup.title': 'Configure a model service',
-  'setup.intro': 'FluxAgent Community uses your own API. The key stays on this machine and is only sent to the address you enter.',
+  'setup.intro': 'KaiLoong Harness Community uses your own API. The key stays on this machine and is only sent to the address you enter.',
   'setup.provider': 'Choose a provider',
   'setup.baseUrl': 'Base URL including the version path, e.g. https://api.example.com/v1',
   'setup.apiKey': 'API key',
@@ -700,10 +712,10 @@ PageUp / PageDown or wheel to browse · Ctrl+End follow latest · Ctrl+D quit`,
   'setup.invalidUrl': 'Enter an HTTP or HTTPS URL without credentials, query parameters, or fragments',
   'error.prefix': 'Error: {message}',
   'error.persistence': 'The conversation cannot be saved right now: {message}',
-  'error.notTty': 'The FluxAgent terminal client must run in an interactive terminal.',
-  'cli.usage': `Usage: fluxagent [options]
-       fluxagent -p "prompt" [--output-format text|json|stream-json] [--max-turns <n>] [--approval ask|agent|full]
-       fluxagent -p "prompt" [--model <id>] [--system-prompt <text>] [--allowed-tools <csv>] [--disallowed-tools <csv>] [--json-schema <json>] [-r <sessionId>]
+  'error.notTty': 'The KaiLoong Harness terminal client must run in an interactive terminal.',
+  'cli.usage': `Usage: kl [options]
+       kl -p "prompt" [--output-format text|json|stream-json] [--max-turns <n>] [--approval ask|agent|full]
+       kl -p "prompt" [--model <id>] [--system-prompt <text>] [--allowed-tools <csv>] [--disallowed-tools <csv>] [--json-schema <json>] [-r <sessionId>]
 
 Options
   -c, --continue              Continue the latest conversation in this directory
@@ -723,7 +735,7 @@ Options
   'cli.invalidValue': 'Invalid value for {option}: {value}',
   'cli.printOnly': '{option} can only be used with -p',
   'print.noPrompt': 'No prompt: pass -p "prompt" or pipe it through stdin',
-  'print.notConfigured': 'No model is configured. Run fluxagent once to set one up.',
+  'print.notConfigured': 'No model is configured. Run kl once to set one up.',
   'print.denied': 'Denied: {subject} (non-interactive; allow with --approval agent or full)',
   'print.schemaInvalidJson': 'Final output is not valid JSON (--json-schema failed): {message}',
   'print.schemaViolation': 'Final output violated JSON Schema: {errors}',

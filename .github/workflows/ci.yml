@@ -28,10 +28,14 @@ jobs:
         with:
           path: FluxAgent-TUI
           persist-credentials: false
+      - name: Read pinned FluxOs revision
+        id: pin
+        working-directory: FluxAgent-TUI
+        run: echo "rev=$(node -p "require('./package.json').fluxOsRevision")" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v4
         with:
           repository: StarWardAI/FluxOs
-          ref: cc7146e560635463633cb79cc87cd16d65f73edc
+          ref: ${{ steps.pin.outputs.rev }}
           path: FluxOs
           persist-credentials: false
       - uses: actions/setup-node@v4
@@ -58,3 +62,4 @@ jobs:
           npm run type-check
           npm run build
           npm test
+          npm run smoke:pty

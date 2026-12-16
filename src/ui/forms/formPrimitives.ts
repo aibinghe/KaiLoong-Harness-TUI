@@ -10,7 +10,7 @@ import { formatTokenCount } from '../motion.js'
 import { glyphs, theme } from '../theme.js'
 
 export interface NativeForm {
-  readonly kind: 'setup' | 'resume' | 'model' | 'bashes' | 'rewind' | 'effort' | 'diff' | 'subagents'
+  readonly kind: 'setup' | 'resume' | 'model' | 'bashes' | 'rewind' | 'effort' | 'diff' | 'subagents' | 'detail' | 'tree'
   rows(width: number, height: number): string[]
   editor: EditorState | null
   editorLabel: string
@@ -32,7 +32,7 @@ export interface FormCallbacks {
   onCopy?: (text: string) => void
   onSetup?: () => void
   onDetail?: (title: string, text: string) => void
-  onRewind?: (turnId: string, mode?: RewindMode) => void
+  onRewind?: (turnId: string, mode?: RewindMode, previewId?: string) => void
 }
 
 export const PROVIDERS: ReadonlyArray<{ id: FluxAgentProvider; label: string; baseUrl: string }> = [

@@ -1,9 +1,9 @@
 {
-  "name": "@fluxagent/tui",
+  "name": "kailoong-harness",
   "version": "1.0.1",
   "private": true,
   "type": "module",
-  "description": "FluxAgent — native TypeScript terminal coding agent powered by the FluxOs kernel",
+  "description": "KaiLoong Harness — native TypeScript terminal coding agent powered by the FluxOs kernel",
   "author": "StarWardAI",
   "license": "Apache-2.0",
   "repository": {
@@ -11,13 +11,13 @@
     "url": "https://github.com/StarWardAI/FluxAgent-TUI.git"
   },
   "bin": {
-    "fluxagent": "dist/cli.mjs"
+    "kl": "dist/cli.mjs"
   },
   "files": [
     "dist/"
   ],
   "fluxOsVersion": "1.0.1",
-  "fluxOsRevision": "42b9a9eca75bc8e2cc155ee563577ff8ff08ee57",
+  "fluxOsRevision": "181ebc5d90cc7ab9b7f446b1b675979d7458d704",
   "allowScripts": {
     "esbuild@0.28.2": true,
     "node-pty@1.1.0": true

@@ -3,9 +3,21 @@ import chalk from 'chalk'
 import type { ReasoningEffort } from '@fluxos/contracts/agentTypes'
 import type { HostStatus, MemoryFile, McpServerStatus, ProjectMcpTrust } from '../host/terminalHost.js'
 import { getLocale } from '../i18n.js'
+import { displayWidth } from '../terminal/index.js'
+import { formatByteSize } from './format.js'
 import { formatTokenCount } from './motion.js'
 import { glyphs, theme } from './theme.js'
 import type { TranscriptState } from './transcript.js'
+
+function padRightDisplay(text: string, width: number): string {
+  const pad = Math.max(0, width - displayWidth(text))
+  return text + ' '.repeat(pad)
+}
+
+function padLeftDisplay(text: string, width: number): string {
+  const pad = Math.max(0, width - displayWidth(text))
+  return ' '.repeat(pad) + text
+}
 
 let cachedPackageVersion: string | undefined
 
@@ -17,7 +29,7 @@ function readPackageVersion(): string {
         name?: string
         version?: string
       }
-      if (parsed.version && (!parsed.name || parsed.name === '@fluxagent/tui')) {
+      if (parsed.version && (!parsed.name || parsed.name === 'kailoong-harness')) {
         cachedPackageVersion = parsed.version
         return cachedPackageVersion
       }
@@ -93,79 +105,140 @@ export function renderContextVisualization(input: ContextVisualInput): string {
   const freeTokens = windowTokens > 0 ? Math.max(0, windowTokens - usedTotal) : 0
   const percent = windowTokens > 0 ? Math.min(100, Math.round((usedTotal / windowTokens) * 100)) : 0
 
-  const gridCells = Math.max(16, Math.min(36, Math.floor((input.width - 14) * 0.6)))
+  const barWidth = Math.max(24, Math.min(54, Math.floor((input.width - 8) * 0.72)))
   const denom = Math.max(1, windowTokens || usedTotal || 1)
-  let sysCells = sysTokens > 0 ? Math.max(1, Math.round((sysTokens / denom) * gridCells)) : 0
-  let chatCells = chatTokens > 0 ? Math.max(1, Math.round((chatTokens / denom) * gridCells)) : 0
-  let toolCells = toolTokens > 0 ? Math.max(1, Math.round((toolTokens / denom) * gridCells)) : 0
-  while (sysCells + chatCells + toolCells > gridCells) {
+  let sysCells = sysTokens > 0 ? Math.max(1, Math.round((sysTokens / denom) * barWidth)) : 0
+  let chatCells = chatTokens > 0 ? Math.max(1, Math.round((chatTokens / denom) * barWidth)) : 0
+  let toolCells = toolTokens > 0 ? Math.max(1, Math.round((toolTokens / denom) * barWidth)) : 0
+  while (sysCells + chatCells + toolCells > barWidth) {
     if (chatCells >= toolCells && chatCells >= sysCells && chatCells > 0) chatCells--
     else if (toolCells >= sysCells && toolCells > 0) toolCells--
     else if (sysCells > 0) sysCells--
     else break
   }
-  const freeCells = Math.max(0, gridCells - sysCells - chatCells - toolCells)
+  const freeCells = Math.max(0, barWidth - sysCells - chatCells - toolCells)
 
   const bar = [
-    theme.focus('■'.repeat(sysCells)),
-    theme.brand('■'.repeat(chatCells)),
-    theme.ok('■'.repeat(toolCells)),
-    theme.muted('□'.repeat(freeCells)),
+    theme.focus('█'.repeat(sysCells)),
+    theme.brand('█'.repeat(chatCells)),
+    theme.ok('█'.repeat(toolCells)),
+    theme.muted('░'.repeat(freeCells)),
   ].join('')
 
-  const pctPaint = percent >= 90 ? theme.error : percent >= 75 ? theme.warning : theme.heading
+  const pctPaint = percent >= 90 ? theme.error : percent >= 75 ? theme.warning : theme.ok
   const windowDesc = windowTokens > 0
-    ? `${formatTokenCount(usedTotal)} / ${formatTokenCount(windowTokens)} tokens (${pctPaint(`${percent}%`)})`
-    : `${formatTokenCount(usedTotal)} tokens`
+    ? `${theme.heading(formatTokenCount(usedTotal))} ${theme.muted('/')} ${formatTokenCount(windowTokens)} tokens  ${pctPaint(`${percent}%`)}`
+    : `${theme.heading(formatTokenCount(usedTotal))} tokens`
 
   const pct = (part: number) => (windowTokens > 0 ? `${((part / windowTokens) * 100).toFixed(1)}%` : '—')
   const fmtPart = (part: number) => {
     const formatted = formatTokenCount(part)
     return hasEstimatedSplit && part > 0 ? `~${formatted}` : formatted
   }
+  const labelCol = zh ? 16 : 20
+  const metricRow = (dot: string, label: string, value: string, share: string) =>
+    `${dot} ${padRightDisplay(label, labelCol)} ${padLeftDisplay(value, 9)}   ${theme.muted(padLeftDisplay(share, 6))}`
 
   const totalInput = detailedUsage ? detailedUsage.input : usage.input
   const totalOutput = detailedUsage ? detailedUsage.output : usage.output
-  const usageParts = [
-    zh
-      ? `累计实测用量：输入 ${totalInput.toLocaleString()} · 输出 ${totalOutput.toLocaleString()} tokens`
-      : `Reported usage: ${totalInput.toLocaleString()} in · ${totalOutput.toLocaleString()} out`,
-  ]
-  if (detailedUsage && detailedUsage.cached > 0) {
-    const hitPct = Math.round(detailedUsage.cacheHitRate * 100)
-    usageParts.push(zh ? `缓存命中 ${detailedUsage.cached.toLocaleString()} (${hitPct}%)` : `cached ${detailedUsage.cached.toLocaleString()} (${hitPct}%)`)
-  }
-  if (detailedUsage && detailedUsage.reasoning > 0) {
-    usageParts.push(zh ? `推理 ${detailedUsage.reasoning.toLocaleString()}` : `reasoning ${detailedUsage.reasoning.toLocaleString()}`)
-  }
-  if (compactedSegments > 0) {
-    usageParts.push(zh ? `已压缩 ${compactedSegments} 段` : `${compactedSegments} compacted segment(s)`)
-  }
+  const hitPct = detailedUsage && detailedUsage.cached > 0 ? Math.round(detailedUsage.cacheHitRate) : 0
+  const hitPaint = hitPct >= 50 ? theme.ok : hitPct > 0 ? theme.focus : theme.muted
+  const rule = theme.muted('─'.repeat(Math.min(54, Math.max(24, input.width - 6))))
 
   const rows = [
-    `${theme.heading(status.model || (zh ? '未配置模型' : 'unconfigured'))} ${theme.muted('·')} ${windowDesc}`,
-    `${bar}`,
+    `${theme.heading(status.model || (zh ? '未配置模型' : 'unconfigured'))}  ${theme.muted('·')}  ${windowDesc}`,
     '',
-    `${theme.focus('■')} ${(zh ? '系统与项目规则' : 'System & Memory').padEnd(zh ? 11 : 18)} ${fmtPart(sysTokens).padStart(8)}  ${theme.muted(pct(sysTokens))}`,
-    `${theme.brand('■')} ${(zh ? '对话与思考历史' : 'Messages & Thought').padEnd(zh ? 11 : 18)} ${fmtPart(chatTokens).padStart(8)}  ${theme.muted(pct(chatTokens))}`,
-    `${theme.ok('■')} ${(zh ? '工具调用与输出' : 'Tool Calls & Output').padEnd(zh ? 11 : 18)} ${fmtPart(toolTokens).padStart(8)}  ${theme.muted(pct(toolTokens))}`,
+    bar,
+    '',
+    theme.muted(zh ? '当前窗口构成' : 'Current Window Breakdown'),
+    metricRow(theme.focus('●'), zh ? '系统与项目规则' : 'System & Memory', fmtPart(sysTokens), pct(sysTokens)),
+    metricRow(theme.brand('●'), zh ? '对话与思考历史' : 'Messages & Thought', fmtPart(chatTokens), pct(chatTokens)),
+    metricRow(theme.ok('●'), zh ? '工具调用与输出' : 'Tool Calls & Output', fmtPart(toolTokens), pct(toolTokens)),
     ...(windowTokens > 0
-      ? [`${theme.muted('□')} ${(zh ? '剩余可用窗口' : 'Free Capacity').padEnd(zh ? 11 : 18)} ${formatTokenCount(freeTokens).padStart(8)}  ${theme.muted(pct(freeTokens))}`]
+      ? [metricRow(theme.muted('○'), zh ? '剩余可用窗口' : 'Free Capacity', formatTokenCount(freeTokens), pct(freeTokens))]
       : []),
-    '',
     ...(hasEstimatedSplit
       ? [
+          '',
           theme.muted(
             zh
-              ? `分类占比为按已加载字符比例近似估算（对话 ${proseChars.toLocaleString()} · 工具 ${toolChars.toLocaleString()} 字符）`
-              : `Category split is an approximate character-ratio share (${proseChars.toLocaleString()} prose · ${toolChars.toLocaleString()} tool chars)`,
+              ? `注：分类按已加载字符比例估算（对话 ${proseChars.toLocaleString()} · 工具 ${toolChars.toLocaleString()} 字符）`
+              : `Note: category split estimated by loaded chars (${proseChars.toLocaleString()} prose · ${toolChars.toLocaleString()} tool)`,
           ),
         ]
       : []),
-    theme.muted(usageParts.join(' · ')),
+    '',
+    rule,
+    theme.muted(zh ? '累计会话用量（多轮合计）' : 'Cumulative Session Usage'),
+    `${padRightDisplay(theme.muted(zh ? '累计输入' : 'Total input'), 14)} ${theme.heading(totalInput.toLocaleString())} tokens`,
+    `${padRightDisplay(theme.muted(zh ? '累计输出' : 'Total output'), 14)} ${theme.heading(totalOutput.toLocaleString())} tokens`,
+    ...(detailedUsage && detailedUsage.cached > 0
+      ? [`${padRightDisplay(theme.muted(zh ? '缓存命中' : 'Prompt cache'), 14)} ${detailedUsage.cached.toLocaleString()} tokens  ${hitPaint(`(${hitPct}%)`)}`]
+      : []),
+    ...(detailedUsage && detailedUsage.reasoning > 0
+      ? [`${padRightDisplay(theme.muted(zh ? '推理消耗' : 'Reasoning'), 14)} ${detailedUsage.reasoning.toLocaleString()} tokens`]
+      : []),
+    ...(detailedUsage && detailedUsage.turns > 0
+      ? [`${padRightDisplay(theme.muted(zh ? '模型调用' : 'Model turns'), 14)} ${detailedUsage.turns}`]
+      : []),
+    ...(compactedSegments > 0
+      ? [`${padRightDisplay(theme.muted(zh ? '上下文压缩' : 'Compacted'), 14)} ${zh ? `${compactedSegments} 段` : `${compactedSegments} segment(s)`}`]
+      : []),
   ]
 
   return rows.join('\n')
+}
+
+export interface CostReportInput {
+  readonly status: HostStatus
+  readonly usage: { input: number; output: number }
+  readonly detailedUsage?: DetailedTokenUsage
+  readonly userTurns: number
+  readonly toolCalls: number
+  readonly sizeBytes: number
+}
+
+/** Renders a clean aligned `/cost` session usage & token report. */
+export function renderCostReport(input: CostReportInput): string {
+  const zh = getLocale() === 'zh-CN'
+  const { status, usage, detailedUsage, userTurns, toolCalls, sizeBytes } = input
+  const totalInput = detailedUsage ? detailedUsage.input : usage.input
+  const totalOutput = detailedUsage ? detailedUsage.output : usage.output
+  const pct = status.contextWindow > 0 && status.contextTokens > 0
+    ? Math.min(100, Math.round((status.contextTokens / status.contextWindow) * 100))
+    : 0
+  const contextText = status.contextWindow > 0
+    ? `${status.contextTokens.toLocaleString()} / ${status.contextWindow.toLocaleString()} tokens (${pct}%)`
+    : '—'
+  const modelLabel = status.provider ? `${status.provider} / ${status.model}` : status.model
+  const labelW = zh ? 14 : 16
+  const kv = (label: string, value: string) => `${padRightDisplay(theme.muted(label), labelW)} ${value}`
+
+  const lines = [
+    kv(zh ? '当前模型' : 'Model', theme.heading(modelLabel || '—')),
+    kv(zh ? '当前窗口' : 'Context', contextText),
+    '',
+    kv(zh ? '累计输入' : 'Input', `${theme.heading(totalInput.toLocaleString())} tokens`),
+    kv(zh ? '累计输出' : 'Output', `${theme.heading(totalOutput.toLocaleString())} tokens`),
+  ]
+  if (detailedUsage && detailedUsage.cached > 0) {
+    const hitPct = Math.round(detailedUsage.cacheHitRate)
+    const hitPaint = hitPct >= 50 ? theme.ok : theme.focus
+    lines.push(kv(zh ? '缓存命中' : 'Cached', `${detailedUsage.cached.toLocaleString()} tokens  ${hitPaint(`(${hitPct}%)`)}`))
+  }
+  if (detailedUsage && detailedUsage.reasoning > 0) {
+    lines.push(kv(zh ? '推理消耗' : 'Reasoning', `${detailedUsage.reasoning.toLocaleString()} tokens`))
+  }
+  lines.push(
+    '',
+    kv(
+      zh ? '会话统计' : 'Session',
+      zh
+        ? `${userTurns} 轮提问 · ${toolCalls} 次工具${sizeBytes > 0 ? ` · 存储 ${formatByteSize(sizeBytes)}` : ''}`
+        : `${userTurns} turn(s) · ${toolCalls} tool call(s)${sizeBytes > 0 ? ` · ${formatByteSize(sizeBytes)} on disk` : ''}`,
+    ),
+  )
+  return lines.join('\n')
 }
 
 export const EFFORT_CHOICES: ReadonlyArray<{
@@ -243,12 +316,16 @@ export function renderDoctorReport(input: DoctorDiagnosticInput): string {
     ? `已连接 ${connectedMcp}/${input.mcpServers.length} 个服务${input.projectMcp.untrusted.length ? ` · ${input.projectMcp.untrusted.length} 个待信任` : ''}`
     : `${connectedMcp}/${input.mcpServers.length} connected${input.projectMcp.untrusted.length ? ` · ${input.projectMcp.untrusted.length} untrusted` : ''}`
 
+  const labelCol = zh ? 12 : 17
+  const row = (icon: string, label: string, detail: string) =>
+    `${icon} ${padRightDisplay(theme.heading(label), labelCol)}  ${detail}`
+
   const lines = [
-    `${input.configured ? ok : warn} ${theme.heading(zh ? '模型与服务' : 'Model & Service')}  ${input.status.model || '—'} · ${hostLabel} · ctx ${input.status.contextWindow ? formatTokenCount(input.status.contextWindow) : '—'} · ${zh ? '推理' : 'effort'} ${reasoningText}`,
-    `${ok} ${theme.heading(zh ? '工作区环境' : 'Workspace & Git')}  ${input.workspacePath} · ${gitInfo}`,
-    `${ok} ${theme.heading(zh ? '指令与技能' : 'Memory & Skills')}  ${zh ? `${input.memoryFiles.length} 组项目说明 · ${input.skillsCount} 个技能命令` : `${input.memoryFiles.length} memory group(s) · ${input.skillsCount} skill(s)`}`,
-    `${mcpIcon} ${theme.heading(zh ? 'MCP 扩展服务' : 'MCP Servers')}  ${mcpDesc}`,
-    `${ok} ${theme.heading(zh ? '终端渲染层' : 'Terminal Engine')}  FluxAgent ${input.version ?? readPackageVersion()} · ${input.columns}×${input.rows} · ${colorTier} · ${input.reducedMotion ? (zh ? '减少动效' : 'reduced motion') : '20fps glimmer'}${input.vimMode ? ' · vim' : ''}`,
+    row(input.configured ? ok : warn, zh ? '模型与服务' : 'Model & Service', `${input.status.model || '—'} · ${hostLabel} · ctx ${input.status.contextWindow ? formatTokenCount(input.status.contextWindow) : '—'} · ${zh ? '推理' : 'effort'} ${reasoningText}`),
+    row(ok, zh ? '工作区环境' : 'Workspace & Git', `${input.workspacePath} · ${gitInfo}`),
+    row(ok, zh ? '指令与技能' : 'Memory & Skills', zh ? `${input.memoryFiles.length} 组项目说明 · ${input.skillsCount} 个技能命令` : `${input.memoryFiles.length} memory group(s) · ${input.skillsCount} skill(s)`),
+    row(mcpIcon, zh ? 'MCP 扩展服务' : 'MCP Servers', mcpDesc),
+    row(ok, zh ? '终端渲染层' : 'Terminal Engine', `KaiLoong Harness ${input.version ?? readPackageVersion()} · ${input.columns}×${input.rows} · ${colorTier} · ${input.reducedMotion ? (zh ? '减少动效' : 'reduced motion') : '20fps glimmer'}${input.vimMode ? ' · vim' : ''}`),
   ]
   return lines.join('\n')
 }

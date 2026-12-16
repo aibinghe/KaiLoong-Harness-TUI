@@ -68,11 +68,11 @@ describe('print mode', () => {
 
   it('denies approval requests by default and continues', async () => {
     const host = await openHost()
-    provider.enqueue({ toolCalls: [{ name: 'run_command', arguments: { command: 'echo print-denied' } }] }, { text: '没有执行。' })
+    provider.enqueue({ toolCalls: [{ name: 'run_command', arguments: { command: 'touch print-denied.tmp' } }] }, { text: '没有执行。' })
     const stdout = sink(), stderr = sink()
     const code = await runHeadless({ host, prompt: '跑一下', format: 'text', continueLatest: false, stdout, stderr })
     expect(code).toBe(0)
-    expect(stderr.text).toContain('已拒绝：echo print-denied')
+    expect(stderr.text).toContain('已拒绝：touch print-denied.tmp')
     expect(stdout.text).toBe('没有执行。\n')
     expect(host.turns().flatMap(turn => turn.toolResults ?? []).some(result => result.errorKind === 'permission')).toBe(true)
   })
@@ -277,7 +277,7 @@ describe('print mode', () => {
         '--system-prompt',
         '- Concise mode',
         '--allowed-tools',
-        'read_file, search_files',
+        'read_file, code_navigation',
         '--disallowed-tools',
         'run_command',
         '帮我检查并修复测试',
@@ -288,7 +288,7 @@ describe('print mode', () => {
       model: 'fake-model-large',
       approval: 'agent',
       systemPrompt: '- Concise mode',
-      allowedTools: ['read_file', 'search_files'],
+      allowedTools: ['read_file', 'code_navigation'],
       disallowedTools: ['run_command'],
     })
 
@@ -312,7 +312,7 @@ describe('print mode', () => {
         '--system-prompt',
         '- Always reply in concise technical terms',
         '--allowed-tools',
-        'read_file, search_files',
+        'read_file, code_navigation',
         '--disallowed-tools',
         'run_command',
         '--json-schema',
@@ -327,7 +327,7 @@ describe('print mode', () => {
         format: 'json',
         model: 'fake-model-large',
         systemPrompt: '- Always reply in concise technical terms',
-        allowedTools: ['read_file', 'search_files'],
+        allowedTools: ['read_file', 'code_navigation'],
         disallowedTools: ['run_command'],
         jsonSchema: schema,
         resumeSessionId: 'conv-xyz',
@@ -344,6 +344,13 @@ describe('print mode', () => {
     expect(parseArguments(['-p', 'hi', '--json-schema', '["array-not-schema"]'])).toMatchObject({ code: 2 })
   })
 
+  it.each(['zh-CN', 'en'] as const)('advertises the installed command in %s help', locale => {
+    setLocale(locale)
+    const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
+    expect(pkg.bin).toEqual({ kl: 'dist/cli.mjs' })
+    expect(parseArguments(['--help'])).toMatchObject({ code: 0, exit: expect.stringContaining('kl -p') })
+  })
+
   it('keeps cli.ts free of top-level heavy runtime/UI static value imports for <60ms --version cold start', () => {
     const cliSource = readFileSync(fileURLToPath(new URL('./cli.ts', import.meta.url)), 'utf8')
     const staticValueImports = cliSource
@@ -352,7 +359,7 @@ describe('print mode', () => {
     for (const forbidden of ['./headless', './host/terminalHost', './terminal', './ui/terminalApp']) {
       expect(staticValueImports.some(line => line.includes(forbidden))).toBe(false)
     }
-    expect(parseArguments(['--version'])).toMatchObject({ code: 0, exit: expect.stringMatching(/^FluxAgent /) })
+    expect(parseArguments(['--version'])).toMatchObject({ code: 0, exit: expect.stringMatching(/^KaiLoong Harness /) })
   })
 
   it('overrides --model ephemerally for the run without mutating saved config.json', async () => {
@@ -418,7 +425,7 @@ describe('print mode', () => {
       format: 'text',
       continueLatest: false,
       approval: 'full',
-      allowedTools: ['read_file', 'run_command'],
+      allowedTools: ['edit_file', 'run_command'],
       disallowedTools: ['run_command'],
       stdout,
       stderr,
@@ -427,7 +434,7 @@ describe('print mode', () => {
     expect(code).toBe(0)
     const offeredTools = ((provider.requests[0]?.tools ?? []) as Array<{ function?: { name?: string }; name?: string }>)
       .map(tool => tool.function?.name ?? tool.name ?? '')
-    expect(offeredTools).toContain('read_file')
+    expect(offeredTools).toContain('edit_file')
     expect(offeredTools).not.toContain('run_command')
 
     const toolResults = host.turns().flatMap(turn => turn.toolResults ?? [])

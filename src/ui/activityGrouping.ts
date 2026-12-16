@@ -176,50 +176,14 @@ export function collectActivityGroup(
 
 function singleExplorationVerbs(call: ToolCall): { active: string; settled: string } {
   const category = classifyExplorationCall(call)
-  if (en()) {
-    switch (call.name) {
-      case 'read_file':
-      case 'read_tool_result':
-        return { active: 'Reading', settled: 'Read' }
-      case 'list_directory':
-        return { active: 'Listing', settled: 'Listed' }
-      case 'search_files':
-        return { active: 'Searching files', settled: 'Searched files' }
-      case 'search_content':
-        return { active: 'Searching', settled: 'Searched' }
-      case 'code_navigation':
-        return { active: 'Navigating', settled: 'Navigated' }
-      default:
-        return category === 'read'
-          ? { active: 'Reading', settled: 'Read' }
-          : category === 'list'
-            ? { active: 'Listing', settled: 'Listed' }
-            : category === 'search'
-              ? { active: 'Searching', settled: 'Searched' }
-              : { active: 'Inspecting', settled: 'Inspected' }
-    }
-  }
-  switch (call.name) {
-    case 'read_file':
-    case 'read_tool_result':
-      return { active: '正在读取', settled: '已读取' }
-    case 'list_directory':
-      return { active: '正在列出', settled: '已列出' }
-    case 'search_files':
-      return { active: '正在查找', settled: '已查找' }
-    case 'search_content':
-      return { active: '正在搜索', settled: '已搜索' }
-    case 'code_navigation':
-      return { active: '正在定位', settled: '已定位' }
-    default:
-      return category === 'read'
-        ? { active: '正在读取', settled: '已读取' }
-        : category === 'list'
-          ? { active: '正在列出', settled: '已列出' }
-          : category === 'search'
-            ? { active: '正在搜索', settled: '已搜索' }
-            : { active: '正在检查', settled: '已检查' }
-  }
+  if (call.name === 'code_navigation') return en()
+    ? { active: 'Navigating', settled: 'Navigated' }
+    : { active: '正在定位', settled: '已定位' }
+  const verbs = en()
+    ? { read: ['Reading', 'Read'], list: ['Listing', 'Listed'], search: ['Searching', 'Searched'], inspect: ['Inspecting', 'Inspected'] }
+    : { read: ['正在读取', '已读取'], list: ['正在列出', '已列出'], search: ['正在搜索', '已搜索'], inspect: ['正在检查', '已检查'] }
+  const pair = verbs[category ?? 'inspect']
+  return { active: pair[0]!, settled: pair[1]! }
 }
 
 /**
@@ -380,7 +344,7 @@ export function explorationGroupRows(
       const parts = [
         reads ? `${word('Read ')}${num(reads)}${word(reads === 1 ? ' file' : ' files')}` : '',
         searches ? `${word('searched ')}${num(searches)}${word(searches === 1 ? ' pattern' : ' patterns')}` : '',
-        lists ? `${word('listed ')}${num(lists)}${word(lists === 1 ? ' dir' : ' dirs')}` : '',
+        lists ? `${word('listed ')}${num(lists)}${word(lists === 1 ? ' collection' : ' collections')}` : '',
         inspects ? `${word('inspected ')}${num(inspects)}${word(inspects === 1 ? ' item' : ' items')}` : '',
         commands ? `${word('ran ')}${num(commands)}${word(commands === 1 ? ' command' : ' commands')}` : '',
       ].filter(Boolean)
@@ -389,7 +353,7 @@ export function explorationGroupRows(
     const parts = [
       reads ? `${word('读取 ')}${num(reads)}${word(' 个文件')}` : '',
       searches ? `${word('搜索 ')}${num(searches)}${word(' 处')}` : '',
-      lists ? `${word('列出 ')}${num(lists)}${word(' 个目录')}` : '',
+      lists ? `${word('列出 ')}${num(lists)}${word(' 个列表')}` : '',
       inspects ? `${word('检查 ')}${num(inspects)}${word(' 项')}` : '',
       commands ? `${word(pureCommands ? '运行 ' : '执行 ')}${num(commands)}${word(' 条命令')}` : '',
     ].filter(Boolean)
@@ -422,8 +386,8 @@ export function explorationGroupRows(
     }], true, false, groupIds)
   }
 
-  const settledMarker = theme.muted(glyphs.bullet)
-  const settledLead = theme.muted(
+  const settledMarker = theme.ok(glyphs.tick)
+  const settledLead = theme.mutedBold(
     pureCommands
       ? (en() ? 'Executed · ' : '已执行 · ')
       : (en() ? 'Explored · ' : '已探索 · '),
@@ -455,11 +419,17 @@ export function explorationGroupRows(
     const badge = !itemFailed
       ? (item.result ? sanitizeTerminalText(toolInlineBadge(item.call, item.result)) : (en() ? 'running…' : '进行中…'))
       : ''
+    const itemCommand = item.result?.data?.kind === 'command' ? item.result.data : undefined
+    const itemExit = itemCommand?.process.state === 'exited' ? itemCommand.process.exitCode : undefined
+    const itemNonZeroExit = itemFailed && Boolean(itemCommand) && typeof itemExit === 'number' && itemExit !== 0
     const statusSuffix = itemFailed
-      ? ` ${theme.muted('·')} ${theme.error(`${glyphs.cross} ${errText}`)}`
+      ? ` ${theme.muted('·')} ${(itemNonZeroExit ? theme.warning : theme.error)(`${itemNonZeroExit ? glyphs.warn : glyphs.cross} ${errText}`)}`
       : (badge ? theme.muted(` · ${badge}`) : '')
     const linePrefix = idx === 0 ? connector : indent
-    const lineContent = `${theme.mutedBold(sanitizeTerminalText(itemVerb))}${linked ? ` ${theme.muted(linked)}` : ''}${statusSuffix}`
+    const verbPainted = item.call.name === 'run_command'
+      ? theme.brand(sanitizeTerminalText(itemVerb))
+      : theme.focus(sanitizeTerminalText(itemVerb))
+    const lineContent = `${verbPainted}${linked ? ` ${theme.muted(linked)}` : ''}${statusSuffix}`
     return {
       id: `${lead.id}:group-item:${item.id}`,
       blockId: lead.id,

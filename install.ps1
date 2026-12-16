@@ -28,7 +28,7 @@ try {
   }
 
   $ArchivePath = Join-Path $WorkTmp 'fluxagent-tui.tar.gz'
-  Write-Host "==> Downloading FluxAgent TUI ($Version) from $Repo..." -ForegroundColor Cyan
+  Write-Host "==> Downloading KaiLoong Harness ($Version) from $Repo..." -ForegroundColor Cyan
   Invoke-WebRequest -Uri "$BaseUrl/fluxagent-tui.tar.gz" -OutFile $ArchivePath
 
   tar -xzf $ArchivePath -C $WorkTmp
@@ -49,15 +49,15 @@ try {
   Move-Item -Path $Extracted -Destination $InstallDir
 
   New-Item -ItemType Directory -Force -Path $BinDir | Out-Null
-  $CmdPath = Join-Path $BinDir 'fluxagent.cmd'
+  $CmdPath = Join-Path $BinDir 'kl.cmd'
   "@echo off`r`nnode `"$InstallDir\dist\cli.mjs`" %*`r`n" | Set-Content -Path $CmdPath -Encoding ASCII
 
   $InstalledVer = & $CmdPath --version
   Write-Host "==> Installed $InstalledVer -> $CmdPath" -ForegroundColor Green
   if (($env:PATH -split ';') -notcontains $BinDir) {
-    Write-Host "`nAdd $BinDir to your user PATH, then run: fluxagent" -ForegroundColor Yellow
+    Write-Host "`nAdd $BinDir to your user PATH, then run: kl" -ForegroundColor Yellow
   } else {
-    Write-Host "`nRun 'fluxagent' in any project directory to start."
+    Write-Host "`nRun 'kl' in any project directory to start."
   }
 } finally {
   Remove-Item -Recurse -Force $WorkTmp -ErrorAction SilentlyContinue

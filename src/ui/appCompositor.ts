@@ -147,13 +147,11 @@ function dockRows(
 function renderStatusLine(snap: AppRenderSnapshot, status: HostStatus, width: number, fallbackHint = ''): string {
   if (snap.exitArmed) return theme.warning(t('input.exitAgain'))
   const cycle = theme.muted(` (${t('status.cycle')})`)
-  const mode = status.mode === 'plan'
-    ? theme.plan(`${glyphs.plan} ${t('status.planOn')}`) + cycle
-    : status.approvalPolicy === 'full'
-      ? theme.error(`${glyphs.bypass} ${t('identity.approval.full')}`) + cycle
-      : status.approvalPolicy === 'agent'
-        ? theme.agent(`${glyphs.fastForward} ${t('identity.approval.agent')}`) + cycle
-        : ''
+  const mode = status.approvalPolicy === 'full'
+    ? theme.warning(`${glyphs.bypass} ${t('identity.approval.full')}`) + cycle
+    : status.approvalPolicy === 'agent'
+      ? theme.agent(`${glyphs.fastForward} ${t('identity.approval.agent')}`) + cycle
+      : ''
 
   const extras = [
     ...(snap.host.settings.vim ? [theme.muted(t(snap.composer.vim.mode === 'normal' ? 'vim.normal' : 'vim.insert'))] : []),
@@ -221,10 +219,10 @@ function renderActivityRow(
 
     const metaParts = [
       formatElapsed(elapsedMs),
-      ...(shownTokens > 0 ? [`↓ ${formatTokenCount(shownTokens)} tokens`] : []),
+      ...(shownTokens > 0 ? [`↓ ${formatTokenCount(shownTokens)}`] : []),
       t('run.stopHint'),
     ]
-    const suffix = theme.muted(` (${metaParts.join(' · ')})`)
+    const suffix = theme.muted(`  ${metaParts.join(' · ')}`)
 
     if (snap.queue.count) {
       const { count, latest } = snap.queue

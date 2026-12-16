@@ -10,6 +10,8 @@ export interface FakeReply {
   text?: string
   toolCalls?: FakeToolCall[]
   delayMs?: number
+  /** Let PTY tests coordinate input with a specific point in a streamed reply. */
+  onTextChunk?: (sent: number) => void | Promise<void>
   beforeFinish?: Promise<void>
   httpStatus?: number
   errorBody?: Record<string, unknown> | string
@@ -69,8 +71,11 @@ export class FakeProvider {
         }
       }
       if (reply.text) {
+        let sent = 0
         for (const part of reply.text.match(/.{1,8}/gsu) ?? []) {
           send({ content: part })
+          sent += part.length
+          if (reply.onTextChunk) await reply.onTextChunk(sent)
           await pause()
         }
       }
