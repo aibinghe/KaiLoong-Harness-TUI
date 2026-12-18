@@ -17,7 +17,7 @@
     "dist/"
   ],
   "kaiLoongOsVersion": "1.0.1",
-  "kaiLoongOsRevision": "a647762ef1d303f4386cd50189dc2eb9d8463ede",
+  "kaiLoongOsRevision": "d347c016d002f239aa3daf603d17f71361d75943",
   "allowScripts": {
     "esbuild@0.28.2": true,
     "node-pty@1.1.0": true
