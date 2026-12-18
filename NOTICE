@@ -3,9 +3,9 @@ Copyright 2026 孟圣博
 
 FluxAgent is licensed under the Apache License, Version 2.0.
 
-FluxOs is a separately maintained MIT-licensed execution kernel.
+KaiLoongOs is a separately maintained MIT-licensed execution kernel.
 Its copyright and license notices are retained in its own source and packages;
-desktop distributions also include licenses/FluxOs-MIT-LICENSE.
+desktop distributions also include licenses/KaiLoongOs-MIT-LICENSE.
 
 Previously released MIT-licensed FluxAgent source retains its original MIT
 license and attribution. The original notice is retained in LICENSE.legacy-MIT.

@@ -1,6 +1,6 @@
 # KaiLoong Harness (`kl`)
 
-**KaiLoong Harness（启龙）** 是基于 [FluxOs](https://github.com/StarWardAI/FluxOs) 构建的 TypeScript 终端编码工具（交互式 TUI 与命令行 CLI）。终端界面使用不依赖 Ink / React 的 TypeScript 行级差分渲染器，支持多语言 LSP 代码导航、OS 沙盒隔离（macOS Seatbelt / Linux `bwrap`）、Git Worktree 子代理隔离以及无头 JSON / NDJSON 输出模式。
+**KaiLoong Harness（启龙）** 是基于 [KaiLoongOs](https://github.com/aibinghe/KaiLoongOs) 构建的 TypeScript 终端编码工具（交互式 TUI 与命令行 CLI）。终端界面使用不依赖 Ink / React 的 TypeScript 行级差分渲染器，支持多语言 LSP 代码导航、OS 沙盒隔离（macOS Seatbelt / Linux `bwrap`）、Git Worktree 子代理隔离以及无头 JSON / NDJSON 输出模式。
 
 ---
 
@@ -11,13 +11,13 @@
 **macOS / Linux**：
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/StarWardAI/FluxAgent-TUI/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/aibinghe/KaiLoong-Harness-TUI/main/install.sh | bash
 ```
 
 **Windows (PowerShell)**：
 
 ```powershell
-irm https://raw.githubusercontent.com/StarWardAI/FluxAgent-TUI/main/install.ps1 | iex
+irm https://raw.githubusercontent.com/aibinghe/KaiLoong-Harness-TUI/main/install.ps1 | iex
 ```
 
 安装完成后，在项目目录下运行 `kl` 启动交互式界面（首次运行会打开 API 配置向导）。可通过环境变量 `FLUXAGENT_BIN_DIR`、`FLUXAGENT_INSTALL_DIR`、`FLUXAGENT_VERSION` 指定安装路径或版本，或附加 `--from-source` 从源码构建安装。
@@ -26,14 +26,14 @@ irm https://raw.githubusercontent.com/StarWardAI/FluxAgent-TUI/main/install.ps1 
 
 ## 从源码构建
 
-需安装 **Node.js >= 22.12**、`npm` 与 `ripgrep`（`rg`）。将 `FluxOs` 与 `FluxAgent-TUI` 克隆在同一父目录下：
+需安装 **Node.js >= 22.12**、`npm` 与 `ripgrep`（`rg`）。将 `KaiLoongOs` 与 `FluxAgent-TUI` 克隆在同一父目录下：
 
 ```bash
-git clone https://github.com/StarWardAI/FluxOs.git
-git clone https://github.com/StarWardAI/FluxAgent-TUI.git
+git clone https://github.com/aibinghe/KaiLoongOs.git
+git clone https://github.com/aibinghe/KaiLoong-Harness-TUI.git
 
-# 1. 构建 FluxOs 包
-cd FluxOs && npm ci && npm run build
+# 1. 构建 KaiLoongOs 包
+cd KaiLoongOs && npm ci && npm run build
 
 # 2. 构建并链接 KaiLoong Harness TUI / CLI
 cd ../FluxAgent-TUI
@@ -125,4 +125,4 @@ kl -p "列出仓库入口模块" --output-format json --json-schema '{"type":"ob
 
 ## 开源许可
 
-[Apache-2.0](LICENSE)。底层运行时包由 MIT 许可的 [StarWardAI/FluxOs](https://github.com/StarWardAI/FluxOs) 提供。
+[Apache-2.0](LICENSE)。底层运行时包由 MIT 许可的 [aibinghe/KaiLoongOs](https://github.com/aibinghe/KaiLoongOs) 提供。

@@ -1,6 +1,6 @@
 import { realpathSync } from 'node:fs'
 import { isAbsolute, relative } from 'node:path'
-import type { AgentAttachment } from '@fluxos/contracts/agentTypes'
+import type { AgentAttachment } from '@kailoongos/contracts/agentTypes'
 import type { ClipboardContent, SubmitOptions, TerminalHost } from '../host/terminalHost'
 import { getLocale, t } from '../i18n'
 import { FILE_REFRESH_MS, type HistorySearchState, type StashedDraft, type Tone } from './appTypes.js'

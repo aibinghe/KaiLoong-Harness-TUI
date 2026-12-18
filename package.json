@@ -3,12 +3,12 @@
   "version": "1.0.1",
   "private": true,
   "type": "module",
-  "description": "KaiLoong Harness — native TypeScript terminal coding agent powered by the FluxOs kernel",
+  "description": "KaiLoong Harness — native TypeScript terminal coding agent powered by the KaiLoongOs kernel",
   "author": "StarWardAI",
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
-    "url": "https://github.com/StarWardAI/FluxAgent-TUI.git"
+    "url": "https://github.com/aibinghe/KaiLoong-Harness-TUI.git"
   },
   "bin": {
     "kl": "dist/cli.mjs"
@@ -16,15 +16,15 @@
   "files": [
     "dist/"
   ],
-  "fluxOsVersion": "1.0.1",
-  "fluxOsRevision": "181ebc5d90cc7ab9b7f446b1b675979d7458d704",
+  "kaiLoongOsVersion": "1.0.1",
+  "kaiLoongOsRevision": "d1b1b287054b81bfd9490e101ee0bf117352f6d4",
   "allowScripts": {
     "esbuild@0.28.2": true,
     "node-pty@1.1.0": true
   },
   "scripts": {
     "postinstall": "node scripts/fix-node-pty-permissions.mjs",
-    "build:core": "npm --prefix ../FluxOs run build",
+    "build:core": "npm --prefix ../KaiLoongOs run build",
     "dev": "tsx src/cli.ts",
     "build": "node build.mjs",
     "package:release": "node scripts/package-release.mjs",
@@ -33,15 +33,15 @@
     "smoke:pty": "node build.mjs && tsx scripts/pty-smoke.ts && tsx scripts/pty-recovery-smoke.ts"
   },
   "dependencies": {
-    "@fluxos/agent-runtime": "file:../FluxOs/packages/agent-runtime",
-    "@fluxos/contracts": "file:../FluxOs/packages/contracts",
-    "@fluxos/conversations": "file:../FluxOs/packages/conversations",
-    "@fluxos/extensions": "file:../FluxOs/packages/extensions",
-    "@fluxos/models": "file:../FluxOs/packages/models",
-    "@fluxos/platform": "file:../FluxOs/packages/platform",
-    "@fluxos/presentation": "file:../FluxOs/packages/presentation",
-    "@fluxos/profiles": "file:../FluxOs/packages/profiles",
-    "@fluxos/tools": "file:../FluxOs/packages/tools",
+    "@kailoongos/agent-runtime": "file:../KaiLoongOs/packages/agent-runtime",
+    "@kailoongos/contracts": "file:../KaiLoongOs/packages/contracts",
+    "@kailoongos/conversations": "file:../KaiLoongOs/packages/conversations",
+    "@kailoongos/extensions": "file:../KaiLoongOs/packages/extensions",
+    "@kailoongos/models": "file:../KaiLoongOs/packages/models",
+    "@kailoongos/platform": "file:../KaiLoongOs/packages/platform",
+    "@kailoongos/presentation": "file:../KaiLoongOs/packages/presentation",
+    "@kailoongos/profiles": "file:../KaiLoongOs/packages/profiles",
+    "@kailoongos/tools": "file:../KaiLoongOs/packages/tools",
     "chalk": "^6.0.1",
     "marked": "^18.0.4",
     "string-width": "^8.3.0"

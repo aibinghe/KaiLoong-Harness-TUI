@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
 import { basename, extname, isAbsolute, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import type { AgentAttachment } from '@fluxos/contracts/agentTypes'
+import type { AgentAttachment } from '@kailoongos/contracts/agentTypes'
 import type { ClipboardContent } from './hostTypes'
 
 const IMAGE_MIMES: Record<string, string> = {

@@ -15,7 +15,7 @@ import { fileURLToPath } from 'node:url'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const tuiRoot = resolve(__dirname, '..')
-const fluxOsRoot = resolve(tuiRoot, '..', 'FluxOs')
+const kaiLoongOsRoot = resolve(tuiRoot, '..', 'KaiLoongOs')
 const releaseOutDir = resolve(tuiRoot, 'dist-release')
 const stageDir = join(releaseOutDir, 'fluxagent-tui')
 
@@ -38,8 +38,8 @@ function copyFilteredDist(srcDir, destDir) {
 if (!existsSync(join(tuiRoot, 'dist', 'cli.mjs'))) {
   throw new Error('Missing dist/cli.mjs — run `npm run build` in FluxAgent-TUI first.')
 }
-if (!existsSync(join(fluxOsRoot, 'packages', 'agent-runtime', 'dist', 'index.js'))) {
-  throw new Error('Missing FluxOs dist — run `npm run build` in ../FluxOs first.')
+if (!existsSync(join(kaiLoongOsRoot, 'packages', 'agent-runtime', 'dist', 'index.js'))) {
+  throw new Error('Missing KaiLoongOs dist — run `npm run build` in ../KaiLoongOs first.')
 }
 
 rmSync(releaseOutDir, { recursive: true, force: true })
@@ -58,9 +58,9 @@ for (const doc of ['LICENSE', 'NOTICE', 'README.md']) {
   }
 }
 
-// 2. Vendor all 9 prebuilt @fluxos/* runtime packages (runtime JS + assets only)
-const fluxPackagesDir = join(fluxOsRoot, 'packages')
-const vendorFluxDir = join(stageDir, 'vendor', 'fluxos')
+// 2. Vendor all 9 prebuilt @kailoongos/* runtime packages (runtime JS + assets only)
+const fluxPackagesDir = join(kaiLoongOsRoot, 'packages')
+const vendorFluxDir = join(stageDir, 'vendor', 'kailoongos')
 mkdirSync(vendorFluxDir, { recursive: true })
 
 const pkgDirs = readdirSync(fluxPackagesDir).filter(name =>
@@ -77,8 +77,8 @@ for (const dirName of pkgDirs.sort()) {
   const rawPkg = JSON.parse(readFileSync(join(srcPkgDir, 'package.json'), 'utf8'))
   const rewrittenDeps = {}
   for (const [depName, depVer] of Object.entries(rawPkg.dependencies ?? {})) {
-    if (depName.startsWith('@fluxos/')) {
-      const sibling = depName.slice('@fluxos/'.length)
+    if (depName.startsWith('@kailoongos/')) {
+      const sibling = depName.slice('@kailoongos/'.length)
       rewrittenDeps[depName] = `file:../${sibling}`
     } else {
       rewrittenDeps[depName] = depVer
@@ -98,14 +98,14 @@ for (const dirName of pkgDirs.sort()) {
   }
   writeFileSync(join(destPkgDir, 'package.json'), `${JSON.stringify(cleanSubPkg, null, 2)}\n`, 'utf8')
   copyFilteredDist(join(srcPkgDir, 'dist'), join(destPkgDir, 'dist'))
-  fluxDepsForRoot[rawPkg.name] = `file:./vendor/fluxos/${dirName}`
+  fluxDepsForRoot[rawPkg.name] = `file:./vendor/kailoongos/${dirName}`
 }
 
 // 3. Emit standalone runtime package.json (zero devDependencies, zero TypeScript build step)
 const tuiPkg = JSON.parse(readFileSync(join(tuiRoot, 'package.json'), 'utf8'))
 const runtimeDeps = { ...fluxDepsForRoot }
 for (const [depName, depVer] of Object.entries(tuiPkg.dependencies ?? {})) {
-  if (!depName.startsWith('@fluxos/')) {
+  if (!depName.startsWith('@kailoongos/')) {
     runtimeDeps[depName] = depVer
   }
 }
@@ -120,8 +120,8 @@ const releasePkg = {
   license: tuiPkg.license,
   repository: tuiPkg.repository,
   bin: tuiPkg.bin,
-  fluxOsVersion: tuiPkg.fluxOsVersion,
-  fluxOsRevision: tuiPkg.fluxOsRevision,
+  kaiLoongOsVersion: tuiPkg.kaiLoongOsVersion,
+  kaiLoongOsRevision: tuiPkg.kaiLoongOsRevision,
   scripts: {
     postinstall: 'node scripts/fix-node-pty-permissions.mjs',
   },

@@ -1,6 +1,6 @@
-import { composeRuntimeProfileSystemPrompt } from '@fluxos/agent-runtime/runtime/agentRuntime'
-import type { ApprovalPolicy, CapabilityProfile, NativeReasoningConfig, ReasoningEffort } from '@fluxos/contracts/agentTypes'
-import type { ModelPreset } from '@fluxos/contracts/modelConfigTypes'
+import { composeRuntimeProfileSystemPrompt } from '@kailoongos/agent-runtime/runtime/agentRuntime'
+import type { ApprovalPolicy, CapabilityProfile, NativeReasoningConfig, ReasoningEffort } from '@kailoongos/contracts/agentTypes'
+import type { ModelPreset } from '@kailoongos/contracts/modelConfigTypes'
 import {
   DEFAULT_MAX_TOKENS,
   createApiConfigProfile,
@@ -10,11 +10,11 @@ import {
   saveConfig,
   switchActiveApiConfig,
   type FluxAgentConfig,
-} from '@fluxos/models/config'
-import { discoverModelPresets, type ModelDiscoveryResult } from '@fluxos/models/modelDiscovery'
-import { normalizeNativeReasoningConfig } from '@fluxos/models/modelRegistry'
-import { inferProviderFromBaseUrl } from '@fluxos/models/normalizeBaseUrl'
-import { loadProfile } from '@fluxos/models/profile'
+} from '@kailoongos/models/config'
+import { discoverModelPresets, type ModelDiscoveryResult } from '@kailoongos/models/modelDiscovery'
+import { normalizeNativeReasoningConfig } from '@kailoongos/models/modelRegistry'
+import { inferProviderFromBaseUrl } from '@kailoongos/models/normalizeBaseUrl'
+import { loadProfile } from '@kailoongos/models/profile'
 import { TERMINAL_SURFACE_PROMPT, type ConversationSession } from './conversationSession'
 import type { HostEvent, HostStatus, ModelChoices, ModelConnectionInput } from './hostTypes'
 

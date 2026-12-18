@@ -1,4 +1,4 @@
-import type { ModelPreset } from '@fluxos/models/config'
+import type { ModelPreset } from '@kailoongos/models/config'
 import {
   SUBAGENT_MODEL_SLOTS,
   type SubAgentInspectDetail,

@@ -1,5 +1,5 @@
 import { pathToFileURL } from 'node:url'
-import type { FluxAgentConfig } from '@fluxos/models/config'
+import type { FluxAgentConfig } from '@kailoongos/models/config'
 import { isModelConfigured, type SubmitOptions, type TerminalHost } from '../host/terminalHost'
 import { getLocale, t } from '../i18n'
 import { splitGraphemes, truncateAnsi } from '../terminal/index.js'

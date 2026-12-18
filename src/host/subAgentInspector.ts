@@ -1,8 +1,8 @@
-import { resolveSubAgentModel, type SubAgentModelTier } from '@fluxos/agent-runtime/subAgentRegistry'
-import type { ChildAgentSnapshot, ChildTranscriptItem } from '@fluxos/contracts/childAgentTypes'
-import type { RuntimeTask } from '@fluxos/contracts/runtimeTaskTypes'
-import type { SubAgentResult } from '@fluxos/contracts/subAgentTypes'
-import { saveConfig, setConfigValue, type FluxAgentConfig } from '@fluxos/models/config'
+import { resolveSubAgentModel, type SubAgentModelTier } from '@kailoongos/agent-runtime/subAgentRegistry'
+import type { ChildAgentSnapshot, ChildTranscriptItem } from '@kailoongos/contracts/childAgentTypes'
+import type { RuntimeTask } from '@kailoongos/contracts/runtimeTaskTypes'
+import type { SubAgentResult } from '@kailoongos/contracts/subAgentTypes'
+import { saveConfig, setConfigValue, type FluxAgentConfig } from '@kailoongos/models/config'
 import type { ConversationSession } from './conversationSession'
 import {
   SUBAGENT_MODEL_SLOTS,

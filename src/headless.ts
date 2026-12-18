@@ -1,5 +1,5 @@
-import type { ApprovalPolicy } from '@fluxos/contracts/agentTypes'
-import { validateSchemaValue } from '@fluxos/platform/schemaValidation'
+import type { ApprovalPolicy } from '@kailoongos/contracts/agentTypes'
+import { validateSchemaValue } from '@kailoongos/platform/schemaValidation'
 import { t } from './i18n'
 import { isModelConfigured, isPermissionRequest, type HostEvent, type TerminalHost } from './host/terminalHost'
 import type { RunSettlement } from './host/conversationSession'
@@ -54,7 +54,7 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
-/** Validates a parsed JSON value against a JSON Schema using `@fluxos/platform/schemaValidation`. */
+/** Validates a parsed JSON value against a JSON Schema using `@kailoongos/platform/schemaValidation`. */
 export function validateJsonSchema(
   value: unknown,
   schema: Record<string, unknown>,

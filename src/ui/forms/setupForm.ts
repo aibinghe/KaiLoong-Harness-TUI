@@ -1,4 +1,4 @@
-import type { ModelPreset } from '@fluxos/models/config'
+import type { ModelPreset } from '@kailoongos/models/config'
 import type { TerminalHost } from '../../host/terminalHost'
 import { t } from '../../i18n'
 import { wrapAnsi } from '../../terminal/index.js'

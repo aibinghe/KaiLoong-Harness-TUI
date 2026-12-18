@@ -1,5 +1,5 @@
-import type { AgentEventType } from '@fluxos/agent-runtime/agentEngine'
-import type { SubAgentModelTier } from '@fluxos/agent-runtime/subAgentRegistry'
+import type { AgentEventType } from '@kailoongos/agent-runtime/agentEngine'
+import type { SubAgentModelTier } from '@kailoongos/agent-runtime/subAgentRegistry'
 import type {
   AgentAttachment,
   AgentMode,
@@ -8,21 +8,21 @@ import type {
   CapabilityProfile,
   NativeReasoningConfig,
   TaskStatus,
-} from '@fluxos/contracts/agentTypes'
-import type { GitIntegrationState } from '@fluxos/contracts/gitTypes'
+} from '@kailoongos/contracts/agentTypes'
+import type { GitIntegrationState } from '@kailoongos/contracts/gitTypes'
 import type {
   ConfiguredHookSummary,
   HookSecurityWarning,
   ProjectExecutionTrustBundle,
-} from '@fluxos/contracts/hookTypes'
-import type { ModelPreset } from '@fluxos/contracts/modelConfigTypes'
-import type { RuntimeTask } from '@fluxos/contracts/runtimeTaskTypes'
-import type { SandboxConfig, SandboxRuntimeStatus } from '@fluxos/contracts/sandboxTypes'
-import type { SessionLineageV3 } from '@fluxos/contracts/sessionTreeTypes'
-import type { SubAgentHandoffReceipt } from '@fluxos/contracts/subAgentTypes'
-import type { ConversationMeta } from '@fluxos/conversations/conversations/types'
-import type { UntrustedMcpServer } from '@fluxos/extensions/mcp/settings'
-import type { FluxAgentConfig, FluxAgentProvider } from '@fluxos/models/config'
+} from '@kailoongos/contracts/hookTypes'
+import type { ModelPreset } from '@kailoongos/contracts/modelConfigTypes'
+import type { RuntimeTask } from '@kailoongos/contracts/runtimeTaskTypes'
+import type { SandboxConfig, SandboxRuntimeStatus } from '@kailoongos/contracts/sandboxTypes'
+import type { SessionLineageV3 } from '@kailoongos/contracts/sessionTreeTypes'
+import type { SubAgentHandoffReceipt } from '@kailoongos/contracts/subAgentTypes'
+import type { ConversationMeta } from '@kailoongos/conversations/conversations/types'
+import type { UntrustedMcpServer } from '@kailoongos/extensions/mcp/settings'
+import type { FluxAgentConfig, FluxAgentProvider } from '@kailoongos/models/config'
 import type { RunSettlement } from './conversationSession'
 import type { ShellResult } from './shellContext'
 

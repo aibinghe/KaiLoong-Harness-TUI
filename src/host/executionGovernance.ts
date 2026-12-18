@@ -1,5 +1,5 @@
 import { join } from 'node:path'
-import type { HookSecurityWarning } from '@fluxos/contracts/hookTypes'
+import type { HookSecurityWarning } from '@kailoongos/contracts/hookTypes'
 import {
   DEFAULT_SANDBOX_CONFIG,
   normalizeDomainPattern,
@@ -7,23 +7,23 @@ import {
   type SandboxConfig,
   type SandboxNetworkMode,
   type SandboxRuntimeStatus,
-} from '@fluxos/contracts/sandboxTypes'
-import { ConversationRepositoryV2 } from '@fluxos/conversations/conversations/conversationRepositoryV2'
-import type { HookEngine } from '@fluxos/extensions/hooks/hookEngine'
+} from '@kailoongos/contracts/sandboxTypes'
+import { ConversationRepositoryV2 } from '@kailoongos/conversations/conversations/conversationRepositoryV2'
+import type { HookEngine } from '@kailoongos/extensions/hooks/hookEngine'
 import {
   computeProjectExecutionTrustDigest,
   isProjectExecutionTrusted,
   loadMcpSettings,
-} from '@fluxos/extensions/mcp/settings'
-import { saveConfig, type FluxAgentConfig } from '@fluxos/models/config'
-import { configureActiveProfilePaths } from '@fluxos/platform/profilePaths'
+} from '@kailoongos/extensions/mcp/settings'
+import { saveConfig, type FluxAgentConfig } from '@kailoongos/models/config'
+import { configureActiveProfilePaths } from '@kailoongos/platform/profilePaths'
 import {
   InstallationProfileRegistry,
   ProfileLifecycleCoordinator,
   WorkspaceBindingService,
   type ProfileContext,
   type WorkspaceBindingRecord,
-} from '@fluxos/profiles'
+} from '@kailoongos/profiles'
 import type { ConversationSession } from './conversationSession'
 import type {
   McpServerStatus,

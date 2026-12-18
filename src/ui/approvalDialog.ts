@@ -1,5 +1,5 @@
-import type { AgentEventType } from '@fluxos/agent-runtime/agentEngine'
-import type { ToolCall } from '@fluxos/contracts/agentTypes'
+import type { AgentEventType } from '@kailoongos/agent-runtime/agentEngine'
+import type { ToolCall } from '@kailoongos/contracts/agentTypes'
 import type { TerminalHost } from '../host/terminalHost'
 import { t } from '../i18n'
 import { wrapAnsi } from '../terminal/index.js'

@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Lexer } from 'marked'
 import chalk from 'chalk'
 import stripAnsi from 'strip-ansi'
-import type { ToolCall, ToolResult } from '@fluxos/contracts/agentTypes'
+import type { ToolCall, ToolResult } from '@kailoongos/contracts/agentTypes'
 import { getLocale, setLocale, type Locale } from '../i18n.js'
 import { displayWidth } from '../terminal/index.js'
 import { createTranscriptPresentation, renderTranscript } from './screenPresentation.js'
@@ -339,7 +339,7 @@ describe('rebuilt transcript typography, tables, diffs & animations', () => {
       id: 'read-1',
       name: 'read_file',
       arguments: {
-        path: '/Applications/FluxAgent.app/Contents/Resources/app.asar.unpacked/node_modules/@fluxos/tools/dist/permissions.js',
+        path: '/Applications/FluxAgent.app/Contents/Resources/app.asar.unpacked/node_modules/@kailoongos/tools/dist/permissions.js',
       },
     }
     const readCfg: ToolCall = {

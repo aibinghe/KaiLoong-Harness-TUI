@@ -2,8 +2,8 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { ConversationRepositoryV2 } from '@fluxos/conversations/conversations/conversationRepositoryV2'
-import type { AgentMode } from '@fluxos/contracts/agentTypes'
+import { ConversationRepositoryV2 } from '@kailoongos/conversations/conversations/conversationRepositoryV2'
+import type { AgentMode } from '@kailoongos/contracts/agentTypes'
 import type { ConversationSession } from './conversationSession'
 import { InstanceLeases, processAlive } from './instanceLease'
 import { FakeProvider } from '../testing/fakeProvider'
@@ -218,7 +218,7 @@ describe('TerminalHost', () => {
     expect(other.conversationId).toBe(previous.id)
   })
 
-  it('streams a reply through the FluxOs engine and settles the run', async () => {
+  it('streams a reply through the KaiLoongOs engine and settles the run', async () => {
     const host = await openHost()
     provider.enqueue({ thinking: 'Consider the greeting.', text: 'Hello from the fake model.' })
     const deltas: string[] = []

@@ -1,7 +1,7 @@
 import { closeSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, writeSync } from 'node:fs'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
-import { withFileLockSync } from '@fluxos/platform/fileIO'
+import { withFileLockSync } from '@kailoongos/platform/fileIO'
 
 /**
  * Several terminal windows can share one data directory. Kernel recovery marks

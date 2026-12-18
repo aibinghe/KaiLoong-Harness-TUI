@@ -1,4 +1,4 @@
-name: FluxAgent-TUI CI
+name: KaiLoong-Harness-TUI CI
 
 on:
   push:
@@ -26,23 +26,23 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          path: FluxAgent-TUI
+          path: KaiLoong-Harness-TUI
           persist-credentials: false
-      - name: Read pinned FluxOs revision
+      - name: Read pinned KaiLoongOs revision
         id: pin
-        working-directory: FluxAgent-TUI
-        run: echo "rev=$(node -p "require('./package.json').fluxOsRevision")" >> "$GITHUB_OUTPUT"
+        working-directory: KaiLoong-Harness-TUI
+        run: echo "rev=$(node -p "require('./package.json').kaiLoongOsRevision")" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v4
         with:
-          repository: StarWardAI/FluxOs
+          repository: aibinghe/KaiLoongOs
           ref: ${{ steps.pin.outputs.rev }}
-          path: FluxOs
+          path: KaiLoongOs
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
           cache: npm
-          cache-dependency-path: FluxAgent-TUI/package-lock.json
+          cache-dependency-path: KaiLoong-Harness-TUI/package-lock.json
       - name: Install sandbox & search dependencies (Linux)
         if: runner.os == 'Linux'
         run: |
@@ -52,11 +52,11 @@ jobs:
       - name: Install ripgrep (macOS)
         if: runner.os == 'macOS'
         run: brew list ripgrep || brew install ripgrep
-      - name: Build FluxOs kernel
-        working-directory: FluxOs
+      - name: Build KaiLoongOs kernel
+        working-directory: KaiLoongOs
         run: npm ci && npm run build
-      - name: Install, type-check, build & test FluxAgent-TUI
-        working-directory: FluxAgent-TUI
+      - name: Install, type-check, build & test KaiLoong-Harness-TUI
+        working-directory: KaiLoong-Harness-TUI
         run: |
           npm ci
           npm run type-check

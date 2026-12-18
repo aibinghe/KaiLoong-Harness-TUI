@@ -1,5 +1,5 @@
-import type { RuntimeTask } from '@fluxos/contracts/runtimeTaskTypes'
-import type { FluxAgentProvider, ModelPreset } from '@fluxos/models/config'
+import type { RuntimeTask } from '@kailoongos/contracts/runtimeTaskTypes'
+import type { FluxAgentProvider, ModelPreset } from '@kailoongos/models/config'
 import type { RewindMode } from '../../host/terminalHost'
 import { getLocale, t } from '../../i18n'
 import { displayWidth, stripAnsi, truncateAnsi } from '../../terminal/index.js'

@@ -1,5 +1,5 @@
-import type { AgentEventType } from '@fluxos/agent-runtime/agentEngine'
-import type { AgentAttachment, AgentRunPhase, ApprovalPolicy } from '@fluxos/contracts/agentTypes'
+import type { AgentEventType } from '@kailoongos/agent-runtime/agentEngine'
+import type { AgentAttachment, AgentRunPhase, ApprovalPolicy } from '@kailoongos/contracts/agentTypes'
 import type { HostEvent, SubmitOptions, TaskItem, TerminalHost } from '../host/terminalHost'
 import { isPermissionRequest } from '../host/hostTypes'
 import { t, type MessageKey } from '../i18n'

@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-REPO="${FLUXAGENT_REPO:-StarWardAI/FluxAgent-TUI}"
-FLUXOS_REPO="${FLUXOS_REPO:-StarWardAI/FluxOs}"
+REPO="${FLUXAGENT_REPO:-aibinghe/KaiLoong-Harness-TUI}"
+KAILOONGOS_REPO="${KAILOONGOS_REPO:-aibinghe/KaiLoongOs}"
 VERSION="${FLUXAGENT_VERSION:-latest}"
 INSTALL_DIR="${FLUXAGENT_INSTALL_DIR:-$HOME/.fluxagent/app}"
 BIN_DIR="${FLUXAGENT_BIN_DIR:-$HOME/.local/bin}"
@@ -94,15 +94,15 @@ install_from_tarball() {
 
 install_from_source() {
   command -v git >/dev/null 2>&1 || fail "git is required for --from-source installation."
-  log "Building FluxOs + FluxAgent-TUI from source..."
-  git clone --depth 1 "https://github.com/${FLUXOS_REPO}.git" "$WORK_TMP/FluxOs"
+  log "Building KaiLoongOs + FluxAgent-TUI from source..."
+  git clone --depth 1 "https://github.com/${KAILOONGOS_REPO}.git" "$WORK_TMP/KaiLoongOs"
   git clone --depth 1 "https://github.com/${REPO}.git" "$WORK_TMP/FluxAgent-TUI"
   local pinned_rev
-  pinned_rev="$(node -e 'const p=require(process.argv[1]);process.stdout.write(p.fluxOsRevision||"")' "$WORK_TMP/FluxAgent-TUI/package.json")"
+  pinned_rev="$(node -e 'const p=require(process.argv[1]);process.stdout.write(p.kaiLoongOsRevision||"")' "$WORK_TMP/FluxAgent-TUI/package.json")"
   if [ -n "$pinned_rev" ]; then
-    (cd "$WORK_TMP/FluxOs" && git fetch --depth 1 origin "$pinned_rev" >/dev/null 2>&1 && git checkout -q "$pinned_rev") || true
+    (cd "$WORK_TMP/KaiLoongOs" && git fetch --depth 1 origin "$pinned_rev" >/dev/null 2>&1 && git checkout -q "$pinned_rev") || true
   fi
-  (cd "$WORK_TMP/FluxOs" && npm ci --no-audit --no-fund --loglevel=error && npm run build)
+  (cd "$WORK_TMP/KaiLoongOs" && npm ci --no-audit --no-fund --loglevel=error && npm run build)
   (cd "$WORK_TMP/FluxAgent-TUI" && npm ci --no-audit --no-fund --loglevel=error && npm run build && node scripts/package-release.mjs)
   install_from_tarball "$WORK_TMP/FluxAgent-TUI/dist-release/fluxagent-tui.tar.gz"
 }

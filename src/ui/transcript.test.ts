@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import stripAnsi from 'strip-ansi'
-import type { AgentTurn, ToolCall, ToolResult } from '@fluxos/contracts/agentTypes'
+import type { AgentTurn, ToolCall, ToolResult } from '@kailoongos/contracts/agentTypes'
 import { DIRECT_COMMAND_NAMES } from './appTypes'
 import { renderMarkdown } from './markdown'
 import { blocksFromTurns, createTranscript, reduceAgentEvent, settleTranscript } from './transcript'

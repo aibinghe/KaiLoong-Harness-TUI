@@ -2,9 +2,9 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, 
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { AgentTurn, ToolResult } from '@fluxos/contracts/agentTypes'
-import { hashText } from '@fluxos/platform/fileIO'
-import { WorkspaceCheckpointStore } from '@fluxos/tools/workspaceCheckpointStore'
+import type { AgentTurn, ToolResult } from '@kailoongos/contracts/agentTypes'
+import { hashText } from '@kailoongos/platform/fileIO'
+import { WorkspaceCheckpointStore } from '@kailoongos/tools/workspaceCheckpointStore'
 import { inspectRewindDiff, rewindWithOptions } from './rewindPlanner'
 
 const roots: string[] = []

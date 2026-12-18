@@ -1,4 +1,4 @@
-import type { AgentEventType } from '@fluxos/agent-runtime/agentEngine'
+import type { AgentEventType } from '@kailoongos/agent-runtime/agentEngine'
 import chalk from 'chalk'
 import stripAnsi from 'strip-ansi'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'

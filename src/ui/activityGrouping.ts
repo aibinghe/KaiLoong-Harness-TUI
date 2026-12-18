@@ -1,4 +1,4 @@
-import type { ToolCall } from '@fluxos/contracts/agentTypes'
+import type { ToolCall } from '@kailoongos/contracts/agentTypes'
 import { MUTATING_FILE_TOOLS } from '../host/toolNames.js'
 import { getLocale } from '../i18n'
 import { displayWidth, truncateAnsi } from '../terminal/index.js'

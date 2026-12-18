@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import chalk from 'chalk'
-import type { ReasoningEffort } from '@fluxos/contracts/agentTypes'
+import type { ReasoningEffort } from '@kailoongos/contracts/agentTypes'
 import type { HostStatus, MemoryFile, McpServerStatus, ProjectMcpTrust } from '../host/terminalHost.js'
 import { getLocale } from '../i18n.js'
 import { displayWidth } from '../terminal/index.js'

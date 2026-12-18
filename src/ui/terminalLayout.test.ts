@@ -1,5 +1,5 @@
-import type { AgentEventType } from '@fluxos/agent-runtime/agentEngine'
-import type { AgentTurn, ToolCall, ToolResult } from '@fluxos/contracts/agentTypes'
+import type { AgentEventType } from '@kailoongos/agent-runtime/agentEngine'
+import type { AgentTurn, ToolCall, ToolResult } from '@kailoongos/contracts/agentTypes'
 import { EventEmitter } from 'node:events'
 import stripAnsi from 'strip-ansi'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'

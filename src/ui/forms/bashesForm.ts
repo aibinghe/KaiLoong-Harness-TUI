@@ -1,4 +1,4 @@
-import type { RuntimeTask } from '@fluxos/contracts/runtimeTaskTypes'
+import type { RuntimeTask } from '@kailoongos/contracts/runtimeTaskTypes'
 import type { TerminalHost } from '../../host/terminalHost'
 import { getLocale, t } from '../../i18n'
 import { truncateAnsi } from '../../terminal/index.js'

@@ -1,18 +1,18 @@
 import { mkdirSync } from 'node:fs'
 import { basename, join } from 'node:path'
-import type { AgentEventType } from '@fluxos/agent-runtime/agentEngine'
-import { createAgentRuntime, type AgentRuntime } from '@fluxos/agent-runtime/runtime/agentRuntime'
-import type { AgentAttachment, AgentCapabilitySelection, AgentMode, AgentTurn } from '@fluxos/contracts/agentTypes'
-import type { AnyAppendConversationEventInput, AnyConversationEvent, ConversationRunOutcome } from '@fluxos/contracts/conversationEvent'
-import type { FluxAgentConfig } from '@fluxos/models/config'
-import { loadProfile } from '@fluxos/models/profile'
-import { ConversationMemoryHistory } from '@fluxos/conversations/conversations/conversationMemoryHistory'
-import { ConversationRepositoryV2 } from '@fluxos/conversations/conversations/conversationRepositoryV2'
-import { ConversationManager } from '@fluxos/conversations/conversations/manager'
-import { SessionTreeStoreV3 } from '@fluxos/conversations/conversations/sessionTreeStoreV3'
-import type { PersistedConversation } from '@fluxos/conversations/conversations/types'
-import { ConversationEventLog, ConversationEventNormalizer } from '@fluxos/conversations/events/index'
-import type { ProfileStorageLayout, WorkspaceBindingRecord } from '@fluxos/profiles'
+import type { AgentEventType } from '@kailoongos/agent-runtime/agentEngine'
+import { createAgentRuntime, type AgentRuntime } from '@kailoongos/agent-runtime/runtime/agentRuntime'
+import type { AgentAttachment, AgentCapabilitySelection, AgentMode, AgentTurn } from '@kailoongos/contracts/agentTypes'
+import type { AnyAppendConversationEventInput, AnyConversationEvent, ConversationRunOutcome } from '@kailoongos/contracts/conversationEvent'
+import type { FluxAgentConfig } from '@kailoongos/models/config'
+import { loadProfile } from '@kailoongos/models/profile'
+import { ConversationMemoryHistory } from '@kailoongos/conversations/conversations/conversationMemoryHistory'
+import { ConversationRepositoryV2 } from '@kailoongos/conversations/conversations/conversationRepositoryV2'
+import { ConversationManager } from '@kailoongos/conversations/conversations/manager'
+import { SessionTreeStoreV3 } from '@kailoongos/conversations/conversations/sessionTreeStoreV3'
+import type { PersistedConversation } from '@kailoongos/conversations/conversations/types'
+import { ConversationEventLog, ConversationEventNormalizer } from '@kailoongos/conversations/events/index'
+import type { ProfileStorageLayout, WorkspaceBindingRecord } from '@kailoongos/profiles'
 
 export const TERMINAL_SURFACE_PROMPT = ''
 const ANSWER_FLUSH_MS = 16
@@ -52,7 +52,7 @@ export function isAbort(error: unknown): boolean {
     || (error instanceof Error && error.name === 'AbortError')
 }
 
-/** One conversation bound to one FluxOs runtime, journaled through canonical events. */
+/** One conversation bound to one KaiLoongOs runtime, journaled through canonical events. */
 export class ConversationSession {
   readonly runtime: AgentRuntime
   readonly conversations: ConversationManager

@@ -1,6 +1,6 @@
 import { execFile, spawn } from 'node:child_process'
-import { buildSanitizedChildEnv } from '@fluxos/platform/envScrubber'
-import { createProcessTerminator, type ProcessTerminationReceipt } from '@fluxos/platform/process'
+import { buildSanitizedChildEnv } from '@kailoongos/platform/envScrubber'
+import { createProcessTerminator, type ProcessTerminationReceipt } from '@kailoongos/platform/process'
 import { parseWorkspaceGitDiff, type WorkspaceDiffSnapshot } from './diffSnapshot'
 import type { ShellResult } from './shellContext'
 

@@ -1,6 +1,6 @@
 $ErrorActionPreference = 'Stop'
 
-$Repo = if ($env:FLUXAGENT_REPO) { $env:FLUXAGENT_REPO } else { 'StarWardAI/FluxAgent-TUI' }
+$Repo = if ($env:FLUXAGENT_REPO) { $env:FLUXAGENT_REPO } else { 'aibinghe/KaiLoong-Harness-TUI' }
 $Version = if ($env:FLUXAGENT_VERSION) { $env:FLUXAGENT_VERSION } else { 'latest' }
 $InstallDir = if ($env:FLUXAGENT_INSTALL_DIR) { $env:FLUXAGENT_INSTALL_DIR } else { Join-Path $HOME '.fluxagent\app' }
 $BinDir = if ($env:FLUXAGENT_BIN_DIR) { $env:FLUXAGENT_BIN_DIR } else { Join-Path $HOME '.local\bin' }

@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
-import { buildSanitizedChildEnv } from '@fluxos/platform/envScrubber'
+import { buildSanitizedChildEnv } from '@kailoongos/platform/envScrubber'
 
 /** Terminal-client preferences; they are not part of the kernel configuration. */
 export interface TerminalSettings {

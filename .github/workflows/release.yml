@@ -16,28 +16,28 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          path: FluxAgent-TUI
+          path: KaiLoong-Harness-TUI
           persist-credentials: false
-      - name: Read pinned FluxOs revision
+      - name: Read pinned KaiLoongOs revision
         id: pin
-        working-directory: FluxAgent-TUI
-        run: echo "rev=$(node -p "require('./package.json').fluxOsRevision")" >> "$GITHUB_OUTPUT"
+        working-directory: KaiLoong-Harness-TUI
+        run: echo "rev=$(node -p "require('./package.json').kaiLoongOsRevision")" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v4
         with:
-          repository: StarWardAI/FluxOs
+          repository: aibinghe/KaiLoongOs
           ref: ${{ steps.pin.outputs.rev }}
-          path: FluxOs
+          path: KaiLoongOs
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
           cache: npm
-          cache-dependency-path: FluxAgent-TUI/package-lock.json
-      - name: Build FluxOs kernel
-        working-directory: FluxOs
+          cache-dependency-path: KaiLoong-Harness-TUI/package-lock.json
+      - name: Build KaiLoongOs kernel
+        working-directory: KaiLoongOs
         run: npm ci && npm run build
-      - name: Build and package standalone FluxAgent-TUI bundle
-        working-directory: FluxAgent-TUI
+      - name: Build and package standalone KaiLoong-Harness-TUI bundle
+        working-directory: KaiLoong-Harness-TUI
         run: |
           npm ci
           npm run build
@@ -46,7 +46,7 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v')
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        working-directory: FluxAgent-TUI
+        working-directory: KaiLoong-Harness-TUI
         run: |
           TAG="${GITHUB_REF#refs/tags/}"
           if gh release view "$TAG" --repo "${GITHUB_REPOSITORY}" >/dev/null 2>&1; then

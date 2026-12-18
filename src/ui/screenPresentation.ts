@@ -1,7 +1,7 @@
 import { isAbsolute, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { Lexer, walkTokens } from 'marked'
-import type { ToolCall } from '@fluxos/contracts/agentTypes'
+import type { ToolCall } from '@kailoongos/contracts/agentTypes'
 import { MUTATING_FILE_TOOLS } from '../host/toolNames.js'
 import { getLocale, t } from '../i18n'
 import { displayWidth, stripAnsi, truncateAnsi, wrapAnsi } from '../terminal/index.js'
