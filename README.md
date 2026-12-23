@@ -20,23 +20,25 @@ curl -fsSL https://raw.githubusercontent.com/aibinghe/KaiLoong-Harness-TUI/main/
 irm https://raw.githubusercontent.com/aibinghe/KaiLoong-Harness-TUI/main/install.ps1 | iex
 ```
 
-安装完成后，在项目目录下运行 `kl` 启动交互式界面（首次运行会打开 API 配置向导）。可通过环境变量 `FLUXAGENT_BIN_DIR`、`FLUXAGENT_INSTALL_DIR`、`FLUXAGENT_VERSION` 指定安装路径或版本，或附加 `--from-source` 从源码构建安装。
+安装完成后，在项目目录下运行 `kl` 启动交互式界面（首次运行会打开 API 配置向导）。可通过环境变量 `FLUXAGENT_BIN_DIR`、`FLUXAGENT_INSTALL_DIR`、`FLUXAGENT_VERSION` 指定安装路径或版本。macOS 和 Linux 的安装脚本支持 `--from-source`，将从源码构建并运行测试。
 
 ---
 
 ## 从源码构建
 
-需安装 **Node.js >= 22.12**、`npm` 与 `ripgrep`（`rg`）。将 `KaiLoongOs` 与 `FluxAgent-TUI` 克隆在同一父目录下：
+需安装 **Node.js >= 22.12**、`npm` 与 `ripgrep`（`rg`）。将 `KaiLoongOs` 与 `KaiLoong-Harness-TUI` 克隆在同一父目录下：
 
 ```bash
 git clone https://github.com/aibinghe/KaiLoongOs.git
 git clone https://github.com/aibinghe/KaiLoong-Harness-TUI.git
 
 # 1. 构建 KaiLoongOs 包
-cd KaiLoongOs && npm ci && npm run build
+cd KaiLoongOs
+git checkout "$(node -p 'require("../KaiLoong-Harness-TUI/package.json").kaiLoongOsRevision')"
+npm ci && npm run build
 
 # 2. 构建并链接 KaiLoong Harness TUI / CLI
-cd ../FluxAgent-TUI
+cd ../KaiLoong-Harness-TUI
 npm ci
 npm run build            # 打包产出 dist/cli.mjs
 npm link                 # 或 ln -sf "$PWD/dist/cli.mjs" ~/.local/bin/kl
@@ -75,7 +77,7 @@ npm run smoke:pty        # PTY + xterm 冒烟测试
 | 视口滚动 / 回到最新 | `PageUp/PageDown`、鼠标滚轮 / `Ctrl+End`、`Esc` |
 | 展开/收起工具或思考块 | `Ctrl+O` / `Ctrl+T` 或鼠标点击该块；`Alt+↑↓` 聚焦较早块 |
 | 斜杠命令与 `@` 文件引用 | 输入 `/` 打开命令菜单；输入 `@` 检索并附加工作区文件 |
-| 切换审批与规划模式 | `Shift+Tab`（`ask` → `agent` → `plan` 循环） |
+| 切换审批 | `Shift+Tab` 仅切换 `ask` 和 `agent`。完全访问需显式选择 `/permissions full` 或 `--approval full` |
 | 工作区快捷 Shell | 以 `!` 开头直接执行命令并将输出附入下一轮上下文 |
 | 代码与对话回退 | 空闲连按两次 `Esc` 或 `/rewind`（可同时回退代码与对话、仅回退代码或仅回退对话） |
 | Vim 编辑模式 | `/vim` 开关（支持 Normal / Insert 常用动作） |
@@ -93,7 +95,9 @@ npm run smoke:pty        # PTY + xterm 冒烟测试
 
 `/rewind` 选中一轮后，按 **Tab** 核对还原和删除清单。仅恢复对话会保留磁盘文件。恢复代码时逐一验证已记录的文件，缺少快照或版本链不连续时仅允许恢复对话，确认后遇到内容冲突则取消整次文件回退。
 
-前台命令的检查点可能包含同一时段其他进程的写入，请核对清单。命令回退只处理检查点中的普通文本文件，最多 128 个路径，前后内容合计受 8 MiB 读取预算限制。后台任务、忽略文件、工作区外写入和外部服务操作不在命令回退范围内。文件恢复不保证还原所有权限和扩展属性。
+回退默认只改对话。仅简单的前台命令（printf、echo、cat 的字面量重定向）可记录输出路径，请核对清单。后台任务、未确认的命令改动、工作区外写入、外部服务操作与未记录的目录不参与恢复。每次捕获上限 128 个路径，单文件默认上限 16 MiB。文件回退核对内容和普通权限位，不恢复扩展属性。
+
+打包时会重新构建内核并对解压后的独立包执行启动与 PTY 测试。发行清单记录实际源码摘要，正式发行要求内核与锁定版本一致。
 
 ## 无头 CLI 模式（`-p` / `--print`）
 

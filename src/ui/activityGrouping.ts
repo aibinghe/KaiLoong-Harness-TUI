@@ -75,6 +75,13 @@ export function meetsFullActivityGroupThreshold(
     || (kinds.length >= 2 && previewLines !== 0 && kinds.every(kind => kind === 'command_ok'))
 }
 
+const NON_COMMAND_ORCHESTRATION_TOOLS: ReadonlySet<string> = new Set([
+  'agent',
+  'tasks',
+  'memory',
+  'use_skill',
+])
+
 export function classifyGroupCandidate(block: ToolBlock, pendingToolCallId?: string): GroupCandidateKind {
   if (pendingToolCallId && block.call.id === pendingToolCallId) return 'ungroupable'
   if (block.status === 'interrupted') return 'ungroupable'
@@ -84,6 +91,7 @@ export function classifyGroupCandidate(block: ToolBlock, pendingToolCallId?: str
   const isExp = classifyExplorationCall(block.call) !== null
   const failed = isEffectiveToolFailure(block)
   if (isExp) return failed ? 'exploration_err' : 'exploration_ok'
+  if (NON_COMMAND_ORCHESTRATION_TOOLS.has(block.call.name)) return 'ungroupable'
   return failed ? 'ungroupable' : 'command_ok'
 }
 

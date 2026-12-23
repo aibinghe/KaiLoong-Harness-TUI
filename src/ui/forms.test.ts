@@ -28,7 +28,7 @@ async function settle(): Promise<void> { for (let i = 0; i < 8; i++) await Promi
 function setup(discovery = vi.fn().mockResolvedValue({ models: [] })) {
   const saveModelConnection = vi.fn()
   const callbacks = { onChange: vi.fn(), onClose: vi.fn() }
-  const host = { discoverModels: discovery, saveModelConnection } as unknown as TerminalHost
+  const host = { discoverModels: discovery, connectModel: async (input: unknown, preset: unknown) => saveModelConnection(input, preset) } as unknown as TerminalHost
   const form = new SetupForm(host, callbacks)
   const enter = (value: string) => { form.editor = emptyEditor(value); form.handle({ name: 'enter' }) }
   const connect = () => {
@@ -97,6 +97,7 @@ describe('rebuilt interactive panes (Setup & Resume)', () => {
     expect(rows).not.toContain('private-key-123')
     saveModelConnection.mockImplementation(() => { throw new Error('Failed private-key-123') })
     enter('manual-id')
+    await settle()
     expect(stripAnsi(form.rows(80, 8).join('\n'))).toContain('Failed ••••')
   })
 
@@ -123,6 +124,7 @@ describe('rebuilt interactive panes (Setup & Resume)', () => {
       { provider: 'custom', baseUrl: 'https://example.test/v1', apiKey: 'private-key-123', model: 'provider-exact-id' },
       models[0],
     )
+    await settle()
     expect(callbacks.onClose).toHaveBeenCalledTimes(1)
   })
 
@@ -253,6 +255,10 @@ describe('rebuilt interactive panes (Setup & Resume)', () => {
     // RewindForm renders chronological timeline (#1 -> #2 -> (current)), diff stats, and two-step confirm
     const now = Date.now()
     const rewindHost = {
+      inspectRewindDiff: (id: string) => ({
+        previewId: id, blockedPaths: [], removedOnRestore: [], untrackedCommands: 0,
+        filesChanged: id === 'u2' ? ['forms.ts'] : [], insertions: 4, deletions: 1, restorableFiles: 1, unrestorableFiles: 0,
+      }),
       turns: () => [
         { id: 'u1', role: 'user', content: '先读取配置', timestamp: now - 180_000 },
         { id: 'a1', role: 'assistant', content: '配置读取完毕。', timestamp: now - 170_000, toolCalls: [{ id: 'tc1', name: 'read_file', arguments: {} }] },

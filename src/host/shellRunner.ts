@@ -1,3 +1,4 @@
+import { acquireExclusiveWorkspaceLease } from '@kailoongos/agent-runtime'
 import { execFile, spawn } from 'node:child_process'
 import { buildSanitizedChildEnv } from '@kailoongos/platform/envScrubber'
 import { createProcessTerminator, type ProcessTerminationReceipt } from '@kailoongos/platform/process'
@@ -51,6 +52,11 @@ export class ShellRunner {
 
   run(command: string): Promise<ShellResult> {
     if (this.shell) throw new Error('A shell command is still running')
+    const release = acquireExclusiveWorkspaceLease(this.workspacePath)
+    try { return this.execute(command).finally(release) } catch (error) { release(); throw error }
+  }
+
+  private execute(command: string): Promise<ShellResult> {
     const shellExecutable = process.platform === 'win32'
       ? (process.env.COMSPEC || 'cmd.exe')
       : (process.env.SHELL || '/bin/sh')

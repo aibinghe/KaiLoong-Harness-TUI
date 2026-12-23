@@ -6,6 +6,7 @@ import stripAnsi from 'strip-ansi'
 import type { ToolCall, ToolResult } from '@kailoongos/contracts/agentTypes'
 import { getLocale, setLocale, type Locale } from '../i18n.js'
 import { displayWidth } from '../terminal/index.js'
+import { applySubagentProgressEvent, type SubagentView } from './appTypes.js'
 import { createTranscriptPresentation, renderTranscript } from './screenPresentation.js'
 import { renderMarkdown } from './markdown.js'
 import { shimmerLabel, spinnerFrames } from './motion.js'
@@ -505,5 +506,136 @@ describe('rebuilt transcript typography, tables, diffs & animations', () => {
     const streakRows = renderTranscript(transcript(cmdStreak), { width: 120 })
     expect(streakRows).toHaveLength(1)
     expect(stripAnsi(streakRows[0]!.text)).toBe(`${glyphs.tick} 已执行 · 运行 3 条命令`)
+  })
+
+  it('renders localized subagent spawn/wait rows without raw action leaks or command-group folding', () => {
+    const spawns: Block[] = ['agent-a', 'agent-b', 'agent-c'].map(name => ({
+      id: `tool:${name}`,
+      kind: 'tool' as const,
+      call: {
+        id: name,
+        name: 'agent',
+        arguments: {
+          action: 'spawn',
+          name,
+          agent_type: 'general',
+          objective: `构建 ${name} 页面`,
+        },
+      },
+      status: 'completed' as const,
+      result: {
+        toolCallId: name,
+        name: 'agent',
+        output: `Subagent General Assistant ${name} started in the background. Agent ID: id-${name}. Execution ID: exec-${name}.`,
+        isError: false,
+      },
+    }))
+    const spawnRows = renderTranscript(transcript(spawns), { width: 120 })
+    const spawnPlain = spawnRows.map(r => stripAnsi(r.text)).join('\n')
+    expect(spawnRows).toHaveLength(3)
+    expect(spawnPlain).not.toContain('运行 3 条命令')
+    expect(spawnPlain).not.toContain('spawn')
+    expect(spawnPlain).toContain('启动子代理 agent-a · 构建 agent-a 页面  · 后台运行中')
+    expect(spawnPlain).toContain('启动子代理 agent-b · 构建 agent-b 页面  · 后台运行中')
+    expect(spawnPlain).toContain('启动子代理 agent-c · 构建 agent-c 页面  · 后台运行中')
+
+    const waitRunning = renderTranscript(transcript([{
+      id: 'tool:wait-1',
+      kind: 'tool',
+      call: { id: 'wait-1', name: 'agent', arguments: { action: 'wait' } },
+      status: 'running',
+    }]), { width: 120, runBusy: true })
+    expect(stripAnsi(waitRunning[0]!.text)).toBe(`${glyphs.bullet} 等待子代理 全部运行中子代理`)
+
+    const waitDone = renderTranscript(transcript([{
+      id: 'tool:wait-1',
+      kind: 'tool',
+      call: { id: 'wait-1', name: 'agent', arguments: { action: 'wait' } },
+      status: 'completed',
+      result: {
+        toolCallId: 'wait-1',
+        name: 'agent',
+        output: [
+          'agent.wait mode=all timedOut=false elapsedMs=38000',
+          '- agentId: id-a',
+          '  status: completed (runtime: completed)',
+          '- agentId: id-b',
+          '  status: completed (runtime: completed)',
+          '- agentId: id-c',
+          '  status: completed (runtime: completed)',
+        ].join('\n'),
+        isError: false,
+      },
+    }]), { width: 120 })
+    expect(stripAnsi(waitDone[0]!.text)).toBe(`${glyphs.bullet} 等待子代理 全部运行中子代理  · 3 个子代理已完成`)
+  })
+
+  it('keeps live subagent progress free of raw command stdout dumps across turns', () => {
+    const subagents = new Map<string, SubagentView>()
+    applySubagentProgressEvent(subagents, {
+      type: 'subagent:start',
+      agentId: 'exec-a',
+      agentType: 'default',
+      label: 'agent-a',
+      objective: '构建二十四节气科普单页',
+    }, 1_000)
+    expect(subagents.get('exec-a')).toMatchObject({ label: 'agent-a', turn: 0, activity: '构建二十四节气科普单页' })
+
+    applySubagentProgressEvent(subagents, {
+      type: 'subagent:progress',
+      agentId: 'exec-a',
+      agentType: 'default',
+      label: 'agent-a',
+      event: { type: 'turn_start', turn: 1, maxTurns: 16 },
+    }, 1_100)
+    applySubagentProgressEvent(subagents, {
+      type: 'subagent:progress',
+      agentId: 'exec-a',
+      agentType: 'default',
+      label: 'agent-a',
+      event: {
+        type: 'tool_call',
+        toolCallId: 'tc-1',
+        tool: 'run_command',
+        args: { command: 'ls -la /tmp/agent-a' },
+        turn: 1,
+      },
+    }, 1_200)
+    expect(subagents.get('exec-a')?.activity).toBe('执行 ls -la /tmp/agent-a')
+
+    applySubagentProgressEvent(subagents, {
+      type: 'subagent:progress',
+      agentId: 'exec-a',
+      agentType: 'default',
+      label: 'agent-a',
+      event: {
+        type: 'tool_result',
+        toolCallId: 'tc-1',
+        tool: 'run_command',
+        ok: true,
+        summary: 'total 0\ndrwxr-xr-x@ 5 apple staff 160 Dec 20 20:50 .',
+        turn: 1,
+      },
+    }, 1_300)
+    expect(subagents.get('exec-a')?.activity).toBe('执行 ls -la /tmp/agent-a')
+    expect(subagents.get('exec-a')?.activity).not.toContain('drwxr-xr-x')
+
+    applySubagentProgressEvent(subagents, {
+      type: 'subagent:progress',
+      agentId: 'exec-a',
+      agentType: 'default',
+      label: 'agent-a',
+      event: { type: 'turn_start', turn: 2, maxTurns: 16 },
+    }, 1_400)
+    expect(subagents.get('exec-a')).toMatchObject({ turn: 2, activity: '整理思路' })
+
+    applySubagentProgressEvent(subagents, {
+      type: 'subagent:end',
+      agentId: 'exec-a',
+      agentType: 'default',
+      ok: true,
+      elapsedMs: 5_000,
+    }, 6_000)
+    expect(subagents.get('exec-a')).toMatchObject({ done: true, ok: true, turn: 2, activity: '' })
   })
 })

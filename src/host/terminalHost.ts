@@ -3,11 +3,11 @@ import type { AgentAttachment, AgentMode, AgentTurn, ApprovalPolicy, NativeReaso
 import type { ModelPreset } from '@kailoongos/contracts/modelConfigTypes'
 import type { RuntimeTask } from '@kailoongos/contracts/runtimeTaskTypes'
 import type { SandboxConfig, SandboxNetworkMode } from '@kailoongos/contracts/sandboxTypes'
-import { loadConfig, saveConfig, setConfigValue, type FluxAgentConfig } from '@kailoongos/models/config'
+import { ConfigConflictError, loadConfigSnapshot, saveConfigSnapshot, setConfigValue, type FluxAgentConfig } from '@kailoongos/models/config'
 import type { ModelDiscoveryResult } from '@kailoongos/models/modelDiscovery'
 import { defaultActiveProfilePaths } from '@kailoongos/platform/profilePaths'
 import type { ProfileContext, WorkspaceBindingRecord, WorkspaceBindingService } from '@kailoongos/profiles'
-import { WorkspaceCheckpointStore } from '@kailoongos/tools/workspaceCheckpointStore'
+import { capabilityAfterApprovalChange, nextApprovalShortcut } from '@kailoongos/contracts/agentTypes'
 import type { WorkspaceDiffSnapshot } from './diffSnapshot'
 import { WorkspaceFileIndex, appendWorkspaceMemoryNote, collectWorkRunTasks, conversationDiskBytes, listConversations, loadWorkspaceMemoryFiles, openManagedConversationSession, replaceManagedConversationSession, sessionSizeBytes } from './conversationCatalogReader'
 import type { ConversationSession, RunSettlement } from './conversationSession'
@@ -15,8 +15,8 @@ import { ExecutionGovernance, bootstrapHostProfileAndBinding } from './execution
 import type { ClipboardContent, ConversationSummary, ForkSessionOptions, ForkSessionResult, HostEvent, HostStatus, McpServerStatus, MemoryFile, ModelChoices, ModelConnectionInput, PendingPrompt, ProjectMcpTrust, QueuedDraft, RetryableTurnInfo, RewindExecutionResult, RewindMode, SkillCommand, SubAgentInspectDetail, SubAgentInspectSummary, SubAgentModelSlot, SubAgentRoutingState, SubmitOptions, SubmitResult, TaskItem, TerminalHooksState, TerminalHostOptions, TerminalSandboxState, TrustProjectExecutionResult, TurnDiffStats } from './hostTypes'
 import { getLocale } from '../i18n'
 import { InstanceLeases } from './instanceLease'
-import { applySessionRuntimeOverrides, buildReasoningEffortConfig, compactSessionContext, computeHostStatus, discoverModels, isModelConfigured, modelChoices, readDetailedTokenUsage, reconcileConfiguredModelInBackground, resolveNextCapabilityForApproval, saveModelConnection, selectModel, switchConnection } from './modelConnectionManager'
-import { findIncompleteTrailingUserTurn, inspectRewindDiff, rewindWithOptions } from './rewindPlanner'
+import { applySessionRuntimeOverrides, buildReasoningEffortConfig, compactSessionContext, computeHostStatus, discoverModels, isModelConfigured, modelChoices, readDetailedTokenUsage, reconcileConfiguredModelInBackground, saveModelConnection, resolveNewModelConnection, selectModel, switchConnection } from './modelConnectionManager'
+import { findIncompleteTrailingUserTurn, rewindWithOptions } from './rewindPlanner'
 import { formatShellContext, type ShellResult } from './shellContext'
 import { ShellRunner, collectWorkspaceGitDiff } from './shellRunner'
 import { closeSubAgent, followupSubAgent, listSubAgentDetails, readSubAgentDetail, setSubAgentModelSlot, stopSubAgent, subAgentRoutingState } from './subAgentInspector'
@@ -25,7 +25,6 @@ import { loadTerminalSettings, runStatusLine, saveTerminalSettings, type Termina
 
 export * from './hostTypes'
 export { isModelConfigured } from './modelConnectionManager'
-export { summarizeTurnRangeDiff } from './rewindPlanner'
 export { fileMentions } from './systemClipboard'
 
 const TASK_OUTPUT_TAIL = 4_000
@@ -56,7 +55,6 @@ export class TerminalHost {
   private disallowedToolsOverride?: string[]
   private pendingConfigSync = false
   private readonly fileIndex: WorkspaceFileIndex
-  private readonly checkpointStore: WorkspaceCheckpointStore
   private readonly shellRunner: ShellRunner
   private readonly governance: ExecutionGovernance
 
@@ -68,6 +66,7 @@ export class TerminalHost {
     private readonly overlayRoot: string,
     private readonly leases: InstanceLeases,
     private configuration: FluxAgentConfig,
+    private configRevision: string,
     private readonly connectMcp: boolean,
     private readonly idleMaintenanceDelayMs: number | undefined,
     private readonly readClipboardImage: (target: string) => Promise<boolean>,
@@ -78,14 +77,13 @@ export class TerminalHost {
     private preferences: TerminalSettings,
   ) {
     this.fileIndex = new WorkspaceFileIndex(workspacePath)
-    this.checkpointStore = new WorkspaceCheckpointStore(workspacePath)
     this.shellRunner = new ShellRunner(workspacePath, () => this.disposed)
     this.governance = new ExecutionGovernance({
       workspacePath, binding, bindings, connectMcp,
       getSession: () => this.session,
       getConfiguration: () => this.configuration,
       getEffectiveConfig: () => this.effectiveConfig,
-      setConfiguration: next => { this.configuration = next },
+      persistConfiguration: next => this.persistSharedConfiguration(next),
       emitConfig: () => this.emit({ type: 'config' }),
     })
   }
@@ -99,9 +97,10 @@ export class TerminalHost {
       const { profile, bindings, binding, overlayRoot } = await bootstrapHostProfileAndBinding(workspacePath, dataRoot, sole)
       const customClipboard = Boolean(options.readClipboardImage || options.readClipboardPaths || options.readClipboardText)
       const settingsPath = join(dataRoot, 'terminal-settings.json')
+      const shared = loadConfigSnapshot()
       const host = new TerminalHost(
         workspacePath, profile, binding, bindings, overlayRoot, leases,
-        await loadConfig(), options.connectMcp ?? true, options.idleMaintenanceDelayMs,
+        shared.config, shared.revision, options.connectMcp ?? true, options.idleMaintenanceDelayMs,
         options.readClipboardImage ?? (customClipboard ? async () => false : readSystemClipboardImage),
         options.readClipboardPaths ?? (customClipboard ? async () => [] : readSystemClipboardPaths),
         options.readClipboardText ?? (customClipboard ? async () => '' : readSystemClipboardText),
@@ -128,7 +127,8 @@ export class TerminalHost {
 
   get config(): FluxAgentConfig { return this.configuration }
   get effectiveConfig(): FluxAgentConfig {
-    return this.modelOverride ? setConfigValue(this.configuration, 'model', this.modelOverride) : this.configuration
+    const config = this.modelOverride ? setConfigValue(this.configuration, 'model', this.modelOverride) : this.configuration
+    return this.approvalOverride ? setConfigValue(config, 'approvalPolicy', this.approvalOverride) : config
   }
   get conversationId(): string { return this.session.id }
   get mcpSettingsPath(): string { return this.profile.storage.settingsPath }
@@ -171,6 +171,7 @@ export class TerminalHost {
     if (this.shellRunner.running) throw new Error('A shell command is still running')
     const typed = prompt.trim()
     if (!typed) throw new Error('Prompt cannot be empty')
+    this.refreshSharedConfiguration()
     if (!isModelConfigured(this.effectiveConfig)) throw new Error('No model is configured')
     const skill = options.skill ? this.session.runtime.skillRuntime.getById(options.skill) : undefined
     if (options.skill && !skill) throw new Error(`Skill not found: ${options.skill}`)
@@ -223,9 +224,9 @@ export class TerminalHost {
 
   setApprovalPolicy(policy: ApprovalPolicy, persist = false): void {
     this.assertOpen()
-    const nextCapability = resolveNextCapabilityForApproval(this.configuration, policy)
+    const nextCapability = capabilityAfterApprovalChange(policy, this.configuration.capabilityProfile)
     if (persist) {
-      this.configuration = saveConfig({ ...this.configuration, approvalPolicy: policy, capabilityProfile: nextCapability })
+      this.persistSharedConfiguration({ ...this.configuration, approvalPolicy: policy, capabilityProfile: nextCapability })
       this.approvalOverride = undefined
     } else {
       this.approvalOverride = policy
@@ -237,9 +238,7 @@ export class TerminalHost {
 
   cyclePermissionMode(): void {
     const policy = this.session.engine.getApprovalPolicy()
-    if (policy === 'ask') this.setApprovalPolicy('agent')
-    else if (policy === 'agent') this.setApprovalPolicy('full')
-    else this.setApprovalPolicy('ask')
+    this.setApprovalPolicy(nextApprovalShortcut(policy))
   }
 
   usage(): { input: number; output: number } { return this.session.engine.getTokenUsage() }
@@ -281,7 +280,10 @@ export class TerminalHost {
     })
   }
 
-  modelChoices(): Promise<ModelChoices> { return modelChoices(this.configuration, this.session) }
+  modelChoices(): Promise<ModelChoices> {
+    this.refreshSharedConfiguration()
+    return modelChoices(this.configuration, this.session)
+  }
 
   selectModel(model: string, preset?: ModelPreset): void {
     this.assertIdle()
@@ -320,15 +322,14 @@ export class TerminalHost {
   }
 
   inspectRewindDiff(fromTurnId: string, toTurnId?: string): TurnDiffStats {
-    return inspectRewindDiff(this.session.turns(), this.workspacePath, this.checkpointStore, fromTurnId, toTurnId)
+    return this.session.engine.previewRewind(fromTurnId, toTurnId)
   }
 
   rewindWithOptions(turnId: string, mode: RewindMode = 'conversation', previewId?: string): RewindExecutionResult {
     this.assertIdle()
     if (this.shellRunner.running) throw new Error('A shell command is still running')
     return rewindWithOptions({
-      turns: this.session.turns(), workspacePath: this.workspacePath, checkpointStore: this.checkpointStore,
-      invalidateObservedFiles: () => this.session.invalidateObservedFiles(),
+      engine: this.session.engine,
       rewindConversation: id => this.session.rewind(id),
       onConversationRewound: () => {
         this.queue.length = 0
@@ -450,7 +451,11 @@ export class TerminalHost {
       configuration: this.configuration, getEffectiveConfig: () => this.effectiveConfig,
       isBusyOrCompacting: Boolean(this.compacting || this.session.isBusy()), session: this.session,
       status: () => this.status(),
-      setSavedConfigOnly: saved => { this.configuration = saved; this.pendingConfigSync = true },
+      persistDeferredConfiguration: next => {
+        const saved = this.persistSharedConfiguration(next)
+        this.pendingConfigSync = true
+        return saved
+      },
       commitConfiguration: next => this.commitConfiguration(next), emitConfig: () => this.emit({ type: 'config' }),
     }, slot, model)
   }
@@ -522,16 +527,50 @@ export class TerminalHost {
 
   discoverModels(input: ModelConnectionInput): Promise<ModelDiscoveryResult> { return discoverModels(this.configuration, input) }
 
-  saveModelConnection(input: ModelConnectionInput & { model: string }, preset?: { contextWindow?: number; maxTokens?: number; maxOutputTokens?: number; capabilities?: FluxAgentConfig['modelCapabilities'] }): void {
+  async connectModel(input: ModelConnectionInput & { model: string }, preset?: ModelPreset, canSave = () => true): Promise<void> {
+    const baseline = this.configuration
+    const resolved = preset?.model === input.model && preset.availability === 'api'
+      ? preset : await resolveNewModelConnection(baseline, input)
+    if (!canSave()) return
+    if (baseline !== this.configuration) throw new ConfigConflictError()
+    this.saveModelConnection(input, resolved)
+  }
+
+  saveModelConnection(input: ModelConnectionInput & { model: string }, preset?: ModelPreset): void {
     this.modelOverride = undefined
-    this.configuration = saveModelConnection(this.configuration, input, preset)
+    this.persistSharedConfiguration(saveModelConnection(this.configuration, input, preset))
     if (!this.session.isBusy()) this.applyConfiguration(this.session)
     else this.pendingConfigSync = true
     this.emit({ type: 'config' })
   }
 
+  private refreshSharedConfiguration(): void {
+    const latest = loadConfigSnapshot()
+    if (latest.revision === this.configRevision) return
+    this.configuration = latest.config
+    this.configRevision = latest.revision
+    this.reasoningOverride = undefined
+    if (this.compacting || this.session.isBusy()) this.pendingConfigSync = true
+    else {
+      this.pendingConfigSync = false
+      this.applyConfiguration(this.session)
+    }
+    this.emit({ type: 'config' })
+  }
+
+  private persistSharedConfiguration(config: FluxAgentConfig): FluxAgentConfig {
+    try {
+      const saved = saveConfigSnapshot(config, this.configRevision)
+      this.configRevision = saved.revision
+      return this.configuration = saved.config
+    } catch (error) {
+      if (error instanceof ConfigConflictError) this.refreshSharedConfiguration()
+      throw error
+    }
+  }
+
   private commitConfiguration(config: FluxAgentConfig): void {
-    this.configuration = saveConfig(config)
+    this.persistSharedConfiguration(config)
     this.pendingConfigSync = false
     this.applyConfiguration(this.session)
     this.emit({ type: 'config' })
@@ -539,7 +578,6 @@ export class TerminalHost {
 
   private applyConfiguration(session: ConversationSession): void {
     session.applyConfiguration(this.effectiveConfig)
-    if (this.approvalOverride) session.engine.setApprovalPolicy(this.approvalOverride)
     applySessionRuntimeOverrides(session, this.systemPromptOverride, this.allowedToolsOverride, this.disallowedToolsOverride)
   }
 
@@ -568,6 +606,11 @@ export class TerminalHost {
   }
 
   private start(prompt: PendingPrompt): void {
+    this.refreshSharedConfiguration()
+    if (this.pendingConfigSync && !this.session.isBusy()) {
+      this.pendingConfigSync = false
+      this.applyConfiguration(this.session)
+    }
     this.governance.syncProjectExecutionTrust()
     const session = this.session
     this.activeDraft = { conversationId: session.id, draft: prompt.draft }
@@ -632,7 +675,7 @@ export class TerminalHost {
       workspacePath: this.workspacePath, effectiveConfig: this.effectiveConfig, storage: this.profile.storage,
       binding: this.binding, overlayRoot: this.overlayRoot, leases: this.leases, conversationId, mode,
       connectMcp: this.connectMcp, trustedProjectMcpDigest: this.governance.trustedProjectMcpDigest(),
-      idleMaintenanceDelayMs: this.idleMaintenanceDelayMs, approvalOverride: this.approvalOverride,
+      idleMaintenanceDelayMs: this.idleMaintenanceDelayMs,
       systemPromptOverride: this.systemPromptOverride, allowedToolsOverride: this.allowedToolsOverride,
       disallowedToolsOverride: this.disallowedToolsOverride,
       isCurrentOpenSession: opened => this.session === opened && !this.disposed,

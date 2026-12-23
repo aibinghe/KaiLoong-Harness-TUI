@@ -2,7 +2,8 @@ import type { AgentEventType } from '@kailoongos/agent-runtime/agentEngine'
 import type { AgentAttachment, AgentRunPhase, ApprovalPolicy } from '@kailoongos/contracts/agentTypes'
 import type { HostEvent, SubmitOptions, TaskItem, TerminalHost } from '../host/terminalHost'
 import { isPermissionRequest } from '../host/hostTypes'
-import { t, type MessageKey } from '../i18n'
+import { getLocale, t, type MessageKey } from '../i18n'
+import { compactShellHeaderTarget, sanitizeTerminalText, toolTitle } from './toolPresentation.js'
 import { sanitizeText, truncateAnsi, type TerminalFrame } from '../terminal/index.js'
 import { BUILTIN_COMMAND_NAMES } from './commands.js'
 import type { EditorState } from './editorModel.js'
@@ -196,6 +197,29 @@ export function resolveAgentActivityLabel(current: MessageKey, agent: AgentEvent
   return current
 }
 
+function formatSubagentToolCallActivity(toolName: string, rawArgs: unknown): string {
+  const args = rawArgs && typeof rawArgs === 'object' && !Array.isArray(rawArgs)
+    ? (rawArgs as Record<string, unknown>)
+    : {}
+  const title = toolTitle({ id: '', name: toolName, arguments: args })
+  const rawTarget = toolName === 'run_command'
+    ? compactShellHeaderTarget(title.target).head
+    : title.target
+  const cleanTarget = sanitizeTerminalText(rawTarget).replace(/\s+/g, ' ').trim()
+  const cleanVerb = sanitizeTerminalText(title.verb).replace(/\s+/g, ' ').trim()
+  return [cleanVerb, cleanTarget].filter(Boolean).join(' ')
+}
+
+function formatSubagentFailureActivity(toolName: string, summary: string): string {
+  const firstLine = sanitizeTerminalText(summary)
+    .split('\n')
+    .map(line => line.replace(/\s+/g, ' ').trim())
+    .find(Boolean)
+  const cleaned = firstLine?.replace(/^Error(?: \([^)]*\))?:\s*/, '') ?? ''
+  const prefix = getLocale() === 'en' ? `${toolName} failed` : `${toolName} 失败`
+  return cleaned ? `${prefix}: ${cleaned}` : prefix
+}
+
 export function applySubagentProgressEvent(
   subagents: Map<string, SubagentView>,
   agent: AgentEventType,
@@ -205,7 +229,7 @@ export function applySubagentProgressEvent(
     subagents.set(agent.agentId, {
       label: agent.label || agent.agentType,
       turn: 0,
-      activity: agent.objective,
+      activity: sanitizeTerminalText(agent.objective).replace(/\s+/g, ' ').trim(),
       startedAt: now,
       done: false,
       ok: true,
@@ -213,13 +237,34 @@ export function applySubagentProgressEvent(
   } else if (agent.type === 'subagent:progress') {
     const view = subagents.get(agent.agentId)
     if (!view) return
-    if (agent.event.type === 'turn_start') view.turn = agent.event.turn
-    else if (agent.event.type === 'tool_call') view.activity = agent.event.tool
-    else if (agent.event.type === 'tool_result') view.activity = agent.event.summary || agent.event.tool
-    else if (agent.event.type === 'error') view.activity = agent.event.message
+    if (agent.event.type === 'turn_start') {
+      view.turn = agent.event.turn
+      if (agent.event.turn > 1) {
+        view.activity = t('run.thinking')
+      }
+    } else if (agent.event.type === 'turn_complete') {
+      if (agent.event.turn > view.turn) view.turn = agent.event.turn
+    } else if (agent.event.type === 'tool_call') {
+      if (agent.event.turn > view.turn) view.turn = agent.event.turn
+      view.activity = formatSubagentToolCallActivity(agent.event.tool, agent.event.args) || agent.event.tool
+    } else if (agent.event.type === 'tool_result') {
+      if (agent.event.turn > view.turn) view.turn = agent.event.turn
+      if (!agent.event.ok) {
+        view.activity = formatSubagentFailureActivity(agent.event.tool, agent.event.summary)
+      }
+    } else if (agent.event.type === 'error') {
+      view.activity = sanitizeTerminalText(agent.event.message).replace(/\s+/g, ' ').trim()
+    }
   } else if (agent.type === 'subagent:end') {
     const view = subagents.get(agent.agentId)
-    if (view) { view.done = true; view.ok = agent.ok; view.endedAt = now }
+    if (view) {
+      view.done = true
+      view.ok = agent.ok
+      view.endedAt = now
+      if (view.activity === t('run.thinking') || view.activity === '整理思路' || view.activity === 'Thinking') {
+        view.activity = ''
+      }
+    }
   }
 }
 

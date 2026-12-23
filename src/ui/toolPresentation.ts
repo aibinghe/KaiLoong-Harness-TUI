@@ -36,6 +36,8 @@ function stripShellOuterWrapper(rawCommand: string): string {
 export function classifyExplorationCall(call: ToolCall): ExplorationCategory | null {
   if (call.name === 'tool_search' || (call.name === 'web' && call.arguments.action === 'search')) return 'search'
   if (['terminal', 'tasks', 'memory', 'agent'].includes(call.name) && call.arguments.action === 'list') return 'list'
+  if (call.name === 'memory' && call.arguments.action === 'search_history') return 'search'
+  if (call.name === 'memory' && call.arguments.action === 'read_history') return 'inspect'
   if (call.name === 'read_file') return 'read'
   if (call.name === 'read_tool_result' || (call.name === 'web' && call.arguments.action === 'fetch')) return 'inspect'
   if (call.name === 'code_navigation') return 'search'
@@ -123,16 +125,85 @@ const PATH_TARGET_TOOLS: ReadonlySet<string> = new Set([
   ...MUTATING_FILE_TOOLS,
 ])
 
+function multiActionVerb(call: ToolCall): string | undefined {
+  const action = stringArg(call, 'action')
+  if (!action) return undefined
+  const en = english()
+  if (call.name === 'agent') {
+    if (action === 'spawn') return en ? 'Spawn subagent' : '启动子代理'
+    if (action === 'wait') return en ? 'Await subagents' : '等待子代理'
+    if (action === 'message') return en ? 'Message subagent' : '追问子代理'
+    if (action === 'read') return en ? 'Read subagent' : '读取子代理'
+    if (action === 'close') return en ? 'Close subagent' : '关闭子代理'
+    if (action === 'list') return en ? 'List subagents' : '列出子代理'
+  } else if (call.name === 'tasks') {
+    if (action === 'create') return en ? 'Create tasks' : '创建任务'
+    if (action === 'update') return en ? 'Update task' : '更新任务'
+    if (action === 'add_dependency' || action === 'remove_dependency') return en ? 'Task dependency' : '更新任务依赖'
+    if (action === 'list') return en ? 'List tasks' : '列出任务'
+  } else if (call.name === 'terminal') {
+    if (action === 'read') return en ? 'Read terminal' : '读取终端'
+    if (action === 'write') return en ? 'Write terminal' : '写入终端'
+    if (action === 'kill') return en ? 'Kill terminal' : '终止终端'
+    if (action === 'list') return en ? 'List terminals' : '列出终端'
+  } else if (call.name === 'web') {
+    if (action === 'search') return en ? 'Search web' : '搜索网页'
+    if (action === 'fetch') return en ? 'Fetch page' : '抓取网页'
+  } else if (call.name === 'memory') {
+    if (action === 'remember') return en ? 'Save memory' : '记录记忆'
+    if (action === 'forget') return en ? 'Forget memory' : '删除记忆'
+    if (action === 'search_history') return en ? 'Search history' : '搜索历史会话'
+    if (action === 'read_history') return en ? 'Read history' : '读取历史会话'
+    if (action === 'list') return en ? 'List memories' : '列出记忆'
+  }
+  return undefined
+}
+
 export function toolTarget(call: ToolCall, workspacePath?: string): string {
   if (call.name === 'run_command') {
     return stringArg(call, 'command', 'display_title') ?? ''
   }
   if (call.name === 'read_tool_result') return stringArg(call, 'source_id') ?? ''
-  if (['agent', 'tasks', 'terminal', 'web', 'memory'].includes(call.name)) {
+  if (call.name === 'agent') {
+    const action = stringArg(call, 'action')
+    if (action === 'list') return (english() ? VERBS_EN : VERBS).agent!
+    if (action === 'spawn') {
+      const name = stringArg(call, 'name')
+      const role = stringArg(call, 'agent_type')
+      const normalizedRole = role?.trim().toLowerCase()
+      const showRole = Boolean(
+        role
+        && normalizedRole !== 'default'
+        && normalizedRole !== 'general'
+        && normalizedRole !== 'general-purpose'
+        && normalizedRole !== 'general_assistant'
+        && (!name || name.trim().toLowerCase() !== normalizedRole),
+      )
+      const identity = name && showRole ? `${name} (${role})` : (name ?? (showRole ? role : undefined))
+      const objective = stringArg(call, 'objective')
+      return [identity, objective].filter(Boolean).join(' · ')
+    }
+    if (action === 'wait') {
+      const ids = stringArg(call, 'agent_ids', 'agent_id')
+      if (ids) return ids
+      return english() ? 'all active subagents' : '全部运行中子代理'
+    }
+    if (action === 'message') {
+      return [stringArg(call, 'agent_id', 'name'), stringArg(call, 'message')].filter(Boolean).join(' · ')
+    }
+    if (action === 'read' || action === 'close') {
+      return stringArg(call, 'agent_id', 'name') ?? ''
+    }
+    return [action, stringArg(call, 'name', 'agent_id', 'agent_ids', 'objective')].filter(Boolean).join(' · ')
+  }
+  if (['tasks', 'terminal', 'web', 'memory'].includes(call.name)) {
     const action = stringArg(call, 'action')
     if (action === 'list') return (english() ? VERBS_EN : VERBS)[call.name]!
-    const target = stringArg(call, 'objective', 'query', 'urls', 'agent_id', 'agent_ids', 'terminal_id', 'task_id', 'id', 'conversation_id')
-    const count = Array.isArray(call.arguments.tasks) ? String(call.arguments.tasks.length) : undefined
+    const target = stringArg(call, 'query', 'urls', 'text', 'terminal_id', 'task_id', 'id', 'conversation_id', 'message_id')
+    const count = Array.isArray(call.arguments.tasks)
+      ? (english() ? `${call.arguments.tasks.length} ${call.arguments.tasks.length === 1 ? 'item' : 'items'}` : `${call.arguments.tasks.length} 项`)
+      : undefined
+    if (multiActionVerb(call)) return target ?? count ?? ''
     return [action, target ?? count].filter(Boolean).join(' · ')
   }
   if (call.name === 'use_skill') return stringArg(call, 'skill') ?? ''
@@ -144,7 +215,9 @@ export function toolTarget(call: ToolCall, workspacePath?: string): string {
 }
 
 export function toolTitle(call: ToolCall, workspacePath?: string): { verb: string; target: string } {
-  const verb = (english() ? VERBS_EN[call.name] : VERBS[call.name]) ?? call.name.replace(/^mcp__/, '').replace(/__/g, ' · ')
+  const verb = multiActionVerb(call)
+    ?? (english() ? VERBS_EN[call.name] : VERBS[call.name])
+    ?? call.name.replace(/^mcp__/, '').replace(/__/g, ' · ')
   const target = toolTarget(call, workspacePath)
   return { verb, target: oneLine(target) }
 }
@@ -162,6 +235,9 @@ export function toolResultFailed(result: ToolResult): boolean {
 
 export function toolResultSummary(call: ToolCall, result: ToolResult): { text: string; tone: 'ok' | 'error' | 'muted' } {
   const data = result.data
+  if (data?.kind === 'patch' && data.rolledBack) {
+    return { text: english() ? 'Rolled back' : '已回滚', tone: 'error' }
+  }
   if (result.isError) {
     const first = sanitizeTerminalText(result.output).split('\n').find(line => line.trim()) ?? (english() ? 'failed' : '失败')
     return { text: oneLine(first.replace(/^Error(?: \([^)]*\))?:\s*/, ''), 100), tone: 'error' }
@@ -222,6 +298,59 @@ export function toolResultSummary(call: ToolCall, result: ToolResult): { text: s
     return { text: english() ? `${count} ${count === 1 ? 'item' : 'items'}` : `${count} 项`, tone: 'muted' }
   }
   if (result.data?.kind === 'web_search') return { text: english() ? `Found ${result.data.response.results.length} sources` : `找到了 ${result.data.response.results.length} 个来源`, tone: 'muted' }
+  if (call.name === 'agent') {
+    const action = stringArg(call, 'action')
+    if (action === 'spawn') {
+      const worktree = /\[isolated Git worktree\]/i.test(result.output)
+      return {
+        text: worktree
+          ? (english() ? 'running in worktree' : '隔离工作树运行中')
+          : (english() ? 'running in background' : '后台运行中'),
+        tone: 'muted',
+      }
+    }
+    if (action === 'wait') {
+      const timedOut = /\btimedOut=true\b/.test(result.output)
+      const total = (result.output.match(/^- agentId:/gm) ?? []).length
+      const completed = (result.output.match(/^\s+status:\s+completed\b/gm) ?? []).length
+      const failed = (result.output.match(/^\s+status:\s+(?:failed|interrupted|stopped|orphaned)\b/gm) ?? []).length
+      if (total === 0) {
+        return { text: english() ? 'no matching subagents' : '无匹配子代理', tone: 'muted' }
+      }
+      if (timedOut) {
+        return {
+          text: english() ? `timeout (${completed}/${total} done)` : `等待超时（已完成 ${completed}/${total}）`,
+          tone: 'muted',
+        }
+      }
+      if (failed > 0) {
+        return {
+          text: english() ? `${completed}/${total} done, ${failed} failed` : `已完成 ${completed}/${total}（${failed} 个异常）`,
+          tone: 'error',
+        }
+      }
+      return {
+        text: english() ? `${total} ${total === 1 ? 'subagent' : 'subagents'} completed` : `${total} 个子代理已完成`,
+        tone: 'muted',
+      }
+    }
+    if (action === 'list') {
+      try {
+        const parsed = JSON.parse(result.output)
+        if (Array.isArray(parsed)) {
+          return {
+            text: english()
+              ? `${parsed.length} ${parsed.length === 1 ? 'subagent' : 'subagents'}`
+              : `${parsed.length} 个子代理`,
+            tone: 'muted',
+          }
+        }
+      } catch { /* fall through */ }
+    }
+    if (action === 'close') return { text: english() ? 'closed' : '已关闭', tone: 'muted' }
+    if (action === 'message') return { text: english() ? 'sent' : '已发送', tone: 'muted' }
+    if (action === 'read') return { text: english() ? 'loaded' : '已读取', tone: 'muted' }
+  }
   return { text: oneLine(result.output.split('\n')[0] ?? '', 80), tone: 'muted' }
 }
 

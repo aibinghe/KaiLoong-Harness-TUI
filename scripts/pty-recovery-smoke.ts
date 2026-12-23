@@ -9,7 +9,7 @@ import { spawn } from 'node-pty'
 import { TerminalHost } from '../src/host/terminalHost'
 import { FakeProvider } from '../src/testing/fakeProvider'
 
-const binary = fileURLToPath(new URL('../dist/cli.mjs', import.meta.url))
+const binary = process.env.KAILOONG_TEST_CLI || fileURLToPath(new URL('../dist/cli.mjs', import.meta.url))
 const artifacts = fileURLToPath(new URL('../generated/pty-recovery/', import.meta.url))
 const root = mkdtempSync(join(tmpdir(), 'fluxagent-pty-recovery-'))
 const dataRoot = join(root, 'data')

@@ -27,7 +27,7 @@ const zh = {
 /new  /resume  /rename <标题>       会话
 /branch [--stay] [名称]  /fork       从当前进度分叉出独立分支会话
 /model [模型]  /setup  /retry       模型切换 / 配置 API 连接 / 重试失败提问
-/effort  /plan  /vibe               推理强度 / 规划或执行模式
+/effort                             推理强度
 /permissions [ask|agent|full]       审批策略
 /sandbox  /hooks                    系统沙盒网络策略 / 生命周期 Hooks 与信任校验
 /context  /compact  /cost  /doctor  上下文矩阵 / 压缩 / 用量 / 自检
@@ -40,7 +40,7 @@ const zh = {
 
 按键
 Enter 发送 · Ctrl+J 换行 · ↑↓ 历史 · @ 文件 · ! 命令 · Ctrl+V 粘贴文本/图片/文件
-Shift+Tab 审批模式 · Esc 停止 · Esc Esc 撤回 · Ctrl+C 复制选区 / 清空 / 连按退出
+Shift+Tab 切换 ask / agent · Esc 停止 · Esc Esc 撤回 · Ctrl+C 复制选区 / 清空 / 连按退出
 Ctrl+O 工具输出 · Ctrl+T 思考内容 · Ctrl+Y 复制代码 · Ctrl+X Ctrl+E 外部编辑器
 Ctrl+Z 撤销 · Alt+Z 重做 · Shift+方向键选字 · 鼠标拖动/双击选词/触边滚屏选词自动复制
 Alt+O 会话全文 · Ctrl+R 查找输入 · Ctrl+S 暂存草稿 · ? 键盘快捷键
@@ -398,7 +398,7 @@ const en: Record<MessageKey, string> = {
 /new  /resume  /rename <title>         Conversations
 /branch [--stay] [name]  /fork         Fork current progress into an independent session
 /model [model]  /setup  /retry         Model / configure API / retry failed turn
-/effort  /plan  /vibe                  Reasoning effort / mode
+/effort                                Reasoning effort
 /permissions [ask|agent|full]          Approval policy
 /sandbox  /hooks                       OS sandbox network policy / lifecycle hooks & trust
 /context  /compact  /cost  /doctor     Context matrix / compact / usage / doctor
@@ -411,7 +411,7 @@ const en: Record<MessageKey, string> = {
 
 Keys
 Enter send · Ctrl+J new line · ↑↓ history · @ file · ! shell · Ctrl+V paste text/image/file
-Shift+Tab approval · Esc stop · Esc Esc rewind · Ctrl+C copy selection / clear / quit
+Shift+Tab ask / agent · Esc stop · Esc Esc rewind · Ctrl+C copy selection / clear / quit
 Ctrl+O tool output · Ctrl+T thinking · Ctrl+Y copy code · Ctrl+X Ctrl+E editor
 Ctrl+Z undo · Alt+Z redo · Shift+Arrow select · Mouse drag / double-click / edge-scroll copy
 Alt+O transcript · Ctrl+R find input · Ctrl+S stash draft · ? shortcuts

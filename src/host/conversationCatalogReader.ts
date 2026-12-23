@@ -2,7 +2,7 @@ import { appendFileSync, existsSync, readFileSync, statSync } from 'node:fs'
 import { isAbsolute, join, relative, resolve } from 'node:path'
 import type { AgentEventType } from '@kailoongos/agent-runtime/agentEngine'
 import type { TaskTreeNode } from '@kailoongos/agent-runtime/taskManager'
-import type { AgentMode, AgentTurn, ApprovalPolicy } from '@kailoongos/contracts/agentTypes'
+import type { AgentMode, AgentTurn } from '@kailoongos/contracts/agentTypes'
 import { ConversationRepositoryV2 } from '@kailoongos/conversations/conversations/conversationRepositoryV2'
 import { listSessionLineagesV3 } from '@kailoongos/conversations/conversations/sessionTreeStoreV3'
 import type { ConversationMeta } from '@kailoongos/conversations/conversations/types'
@@ -362,7 +362,6 @@ export async function openManagedConversationSession(deps: {
   connectMcp: boolean
   trustedProjectMcpDigest: string | null
   idleMaintenanceDelayMs?: number
-  approvalOverride?: ApprovalPolicy
   systemPromptOverride?: string
   allowedToolsOverride?: string[]
   disallowedToolsOverride?: string[]
@@ -388,7 +387,6 @@ export async function openManagedConversationSession(deps: {
     })
     opened = session
     leases.acquire(session.id)
-    if (deps.approvalOverride) session.engine.setApprovalPolicy(deps.approvalOverride)
     applySessionRuntimeOverrides(session, deps.systemPromptOverride, deps.allowedToolsOverride, deps.disallowedToolsOverride)
     return session
   } catch (error) {

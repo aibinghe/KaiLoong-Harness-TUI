@@ -4,8 +4,8 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AgentTurn, ToolResult } from '@kailoongos/contracts/agentTypes'
 import { hashText } from '@kailoongos/platform/fileIO'
-import { WorkspaceCheckpointStore } from '@kailoongos/tools/workspaceCheckpointStore'
-import { inspectRewindDiff, rewindWithOptions } from './rewindPlanner'
+import { previewWorkspaceRewind, WorkspaceCasStore } from '@kailoongos/agent-runtime'
+import { rewindWithOptions } from './rewindPlanner'
 
 const roots: string[] = []
 afterEach(() => {
@@ -24,21 +24,39 @@ function setup(...toolResults: ToolResult[]) {
   roots.push(root)
   const workspacePath = join(root, 'workspace')
   mkdirSync(workspacePath)
-  const checkpointStore = new WorkspaceCheckpointStore(workspacePath, join(root, 'objects'))
+  const store = new WorkspaceCasStore(join(root, 'objects'), { workspaceRoot: workspacePath })
   const turns: AgentTurn[] = [
     { id: 'u', role: 'user', content: 'change', timestamp: 1 },
     { id: 'r', role: 'tool_result', content: '', timestamp: 2, toolResults },
   ]
   const ctx = {
-    turns, workspacePath, checkpointStore,
+    turns,
+    engine: {
+      previewRewind: (id: string) => previewWorkspaceRewind(turns, id, store),
+      rewindFilesystemToTurn: (id: string, previewId: string, commit?: () => void) => store.restore(turns, id, previewId, commit),
+    },
     rewindConversation: vi.fn(() => turns[0]!),
     onConversationRewound: vi.fn(),
-    invalidateObservedFiles: vi.fn(),
   }
   const path = (file: string) => join(workspacePath, file)
   const read = (file: string) => readFileSync(path(file), 'utf8')
   const write = (file: string, value: string) => writeFileSync(path(file), value)
-  const preview = () => inspectRewindDiff(turns, workspacePath, checkpointStore, 'u')
+  for (const result of toolResults) {
+    const summary = result.changeSummary
+    if (summary) {
+      write(summary.path, summary.before!)
+      const record = store.observe(result.name, { path: summary.path })
+      write(summary.path, summary.after!)
+      record?.(result)
+    } else if (result.data?.kind === 'patch') {
+      write('old', 'start')
+      const record = store.observe(result.name, { patch: '*** Begin Patch\n*** Add File: new\n+moved\n*** Delete File: old\n*** End Patch' })
+      write('new', 'moved')
+      rmSync(path('old'))
+      record!(result)
+    }
+  }
+  const preview = () => ctx.engine.previewRewind('u')
   return { ctx, path, read, write, preview }
 }
 
@@ -46,7 +64,6 @@ describe('preview-bound file rewind', () => {
   it('never treats a checkpoint or later disk contents as authorization', () => {
     const { ctx, write, read, preview } = setup()
     write('a', 'start')
-    ctx.turns[0]!.metadata = { workspaceCheckpointTree: ctx.checkpointStore.captureCheckpointSync()!.treeHash }
     write('a', 'manual')
     write('other', 'work')
     const plan = preview()
@@ -104,6 +121,7 @@ describe('preview-bound file rewind', () => {
   it('refuses a symlink even when its target contains the expected bytes', () => {
     const { ctx, path, write, read, preview } = setup(edit('a', '0', '1'))
     write('other', '1')
+    rmSync(path('a'))
     symlinkSync(path('other'), path('a'))
     expect(() => rewindWithOptions(ctx, 'u', 'code', preview().previewId)).toThrow()
     expect(read('other')).toBe('1')
@@ -115,7 +133,7 @@ describe('preview-bound file rewind', () => {
       data: {
         kind: 'patch', status: 'partial', beforeSnapshots: { old: 'start' }, unknown: [],
         committed: [
-          { operationIndex: 0, action: 'write', path: 'new', displayPath: 'new', afterVersion: hashText('moved') },
+          { operationIndex: 0, action: 'create', path: 'new', displayPath: 'new', afterVersion: hashText('moved') },
           { operationIndex: 0, action: 'delete', path: 'old', displayPath: 'old', beforeVersion: hashText('start') },
         ],
         pending: [{ operationIndex: 1, action: 'write', path: 'later', displayPath: 'later' }],

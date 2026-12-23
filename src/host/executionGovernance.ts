@@ -15,7 +15,7 @@ import {
   isProjectExecutionTrusted,
   loadMcpSettings,
 } from '@kailoongos/extensions/mcp/settings'
-import { saveConfig, type FluxAgentConfig } from '@kailoongos/models/config'
+import { type FluxAgentConfig } from '@kailoongos/models/config'
 import { configureActiveProfilePaths } from '@kailoongos/platform/profilePaths'
 import {
   InstallationProfileRegistry,
@@ -71,7 +71,7 @@ export interface ExecutionGovernanceContext {
   getSession(): ConversationSession | undefined
   getConfiguration(): FluxAgentConfig
   getEffectiveConfig(): FluxAgentConfig
-  setConfiguration(next: FluxAgentConfig): void
+  persistConfiguration(next: FluxAgentConfig): FluxAgentConfig
   emitConfig(): void
 }
 
@@ -262,8 +262,7 @@ export class ExecutionGovernance {
           network: { ...current.network, ...(patchOrUpdater.network ?? {}) },
         }
     const next = normalizeSandboxConfig(rawNext)
-    const saved = saveConfig({ ...configuration, sandbox: next })
-    this.ctx.setConfiguration(saved)
+    this.ctx.persistConfiguration({ ...configuration, sandbox: next })
     session.runtime.toolExecutor.setSandboxConfig(next)
     resolveHookEngine(session)?.setSandboxConfig(next)
     session.engine.updateRuntimeConfiguration({ sandbox: next })

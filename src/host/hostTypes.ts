@@ -61,16 +61,7 @@ export function isPermissionRequest(request: { options?: readonly string[] }): b
 
 export type RewindMode = 'both' | 'conversation' | 'code'
 
-export interface TurnDiffStats {
-  previewId: string
-  hasShellChanges: boolean
-  removedOnRestore: string[]
-  filesChanged: string[]
-  insertions: number
-  deletions: number
-  restorableFiles: number
-  unrestorableFiles: number
-}
+export type TurnDiffStats = import('@kailoongos/agent-runtime').RewindPreview
 
 export interface RewindExecutionResult {
   mode: RewindMode

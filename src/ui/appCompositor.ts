@@ -484,13 +484,13 @@ export class AppCompositor {
         ]
         const rightItems = zh
           ? [
-              'Shift+Tab  切换审批 / 规划模式',
+              'Shift+Tab  切换 ask / agent',
               'Ctrl+O/T   展开工具输出 / 思考',
               'Esc Esc    撤回到历史提问',
               '! / @      终端命令 / 引用文件',
             ]
           : [
-              'Shift+Tab  Cycle approval / plan',
+              'Shift+Tab  Cycle ask / agent',
               'Ctrl+O/T   Toggle tool / thinking',
               'Esc Esc    Rewind to earlier turn',
               '! / @      Shell mode / @file mention',

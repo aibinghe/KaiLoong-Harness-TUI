@@ -1,17 +1,15 @@
 import { composeRuntimeProfileSystemPrompt } from '@kailoongos/agent-runtime/runtime/agentRuntime'
-import type { ApprovalPolicy, CapabilityProfile, NativeReasoningConfig, ReasoningEffort } from '@kailoongos/contracts/agentTypes'
+import type { NativeReasoningConfig, ReasoningEffort } from '@kailoongos/contracts/agentTypes'
 import type { ModelPreset } from '@kailoongos/contracts/modelConfigTypes'
 import {
-  DEFAULT_MAX_TOKENS,
   createApiConfigProfile,
   getActiveApiConfigProfile,
   getApiConfigProfiles,
   saveApiConfigProfile,
-  saveConfig,
   switchActiveApiConfig,
   type FluxAgentConfig,
 } from '@kailoongos/models/config'
-import { discoverModelPresets, type ModelDiscoveryResult } from '@kailoongos/models/modelDiscovery'
+import { applyConnectionPreset, discoverModelPresets, resolveConnectionPreset, type ModelDiscoveryResult } from '@kailoongos/models/modelDiscovery'
 import { normalizeNativeReasoningConfig } from '@kailoongos/models/modelRegistry'
 import { inferProviderFromBaseUrl } from '@kailoongos/models/normalizeBaseUrl'
 import { loadProfile } from '@kailoongos/models/profile'
@@ -50,17 +48,6 @@ export function computeHostStatus(
     contextWindow: activeModel?.contextWindow ?? configuration.contextWindow,
     git: engine.getGitState(),
   }
-}
-
-export function resolveNextCapabilityForApproval(
-  configuration: FluxAgentConfig,
-  policy: ApprovalPolicy,
-): CapabilityProfile {
-  return policy === 'full'
-    ? 'danger-full-access'
-    : configuration.approvalPolicy === 'full' && configuration.capabilityProfile === 'danger-full-access'
-      ? 'workspace-write'
-      : (configuration.capabilityProfile ?? 'workspace-write')
 }
 
 export function applySessionRuntimeOverrides(
@@ -120,21 +107,16 @@ export function selectModel(
 ): FluxAgentConfig {
   const active = getActiveApiConfigProfile(configuration)
   if (!active) throw new Error('No model connection is configured')
-  const profile = createApiConfigProfile({
+  const sameModel = active.model === model
+  const profile = applyConnectionPreset(createApiConfigProfile({
     ...active,
     model,
-    ...(preset ? {
-      contextWindow: preset.contextWindow,
-      maxTokens: preset.maxTokens,
-      maxOutputTokens: preset.maxOutputTokens,
-      modelCapabilities: {
-        ...preset.capabilities,
-        ...(active.modelCapabilities?.supportedEndpoints?.length ? { supportedEndpoints: [...active.modelCapabilities.supportedEndpoints] } : {}),
-      },
-      modelMetadataSources: preset.metadataSources,
-      reasoning: preset.reasoning,
-    } : {}),
-  })
+    ...(sameModel ? {} : {
+      contextWindow: undefined, maxTokens: undefined, maxOutputTokens: undefined, autoOutputBudget: true,
+      modelMetadataSources: undefined, reasoning: undefined,
+      modelCapabilities: { supportedEndpoints: active.modelCapabilities?.supportedEndpoints },
+    }),
+  }), preset)
   return saveApiConfigProfile(configuration, profile)
 }
 
@@ -180,25 +162,16 @@ export async function discoverModels(
 export function saveModelConnection(
   configuration: FluxAgentConfig,
   input: ModelConnectionInput & { model: string },
-  preset?: {
-    contextWindow?: number
-    maxTokens?: number
-    maxOutputTokens?: number
-    capabilities?: FluxAgentConfig['modelCapabilities']
-  },
+  preset?: ModelPreset,
 ): FluxAgentConfig {
-  const profile = createApiConfigProfile({
-    ...input,
-    contextWindow: preset?.contextWindow,
-    maxTokens: preset?.maxTokens,
-    maxOutputTokens: preset?.maxOutputTokens,
-    modelCapabilities: preset?.capabilities,
-  })
+  const profile = applyConnectionPreset(createApiConfigProfile(input), preset)
   const firstConnection = !configuration.apiConfigs?.length
   const next = saveApiConfigProfile(configuration, profile)
-  return saveConfig(firstConnection
-    ? { ...next, approvalPolicy: 'ask', capabilityProfile: 'workspace-write' }
-    : next)
+  return firstConnection ? { ...next, approvalPolicy: 'ask', capabilityProfile: 'workspace-write' } : next
+}
+
+export function resolveNewModelConnection(configuration: FluxAgentConfig, input: ModelConnectionInput & { model: string }): Promise<ModelPreset | undefined> {
+  return resolveConnectionPreset(saveApiConfigProfile(configuration, createApiConfigProfile(input)))
 }
 
 export function reconcileConfiguredModelInBackground(deps: {
@@ -221,28 +194,7 @@ export function reconcileConfiguredModelInBackground(deps: {
       const currentConfig = deps.getConfiguration()
       const active = getActiveApiConfigProfile(currentConfig)
       if (!active) return
-      const shouldAdoptPresetMaxTokens = active.maxTokens <= 0
-        || active.maxTokens === 16_384
-        || active.maxTokens >= DEFAULT_MAX_TOKENS
-        || (matched.maxOutputTokens !== undefined && active.maxTokens > matched.maxOutputTokens)
-      const profile = createApiConfigProfile({
-        ...active,
-        contextWindow: matched.contextWindow,
-        maxTokens: shouldAdoptPresetMaxTokens ? matched.maxTokens : active.maxTokens,
-        maxOutputTokens: matched.maxOutputTokens,
-        modelCapabilities: {
-          ...active.modelCapabilities,
-          ...matched.capabilities,
-          ...(active.modelCapabilities?.supportedEndpoints?.length
-            ? { supportedEndpoints: [...active.modelCapabilities.supportedEndpoints] }
-            : {}),
-          ...(active.modelCapabilities?.reasoning === true && matched.capabilities?.reasoning === undefined
-            ? { reasoning: true }
-            : {}),
-        },
-        modelMetadataSources: matched.metadataSources,
-        reasoning: active.reasoning ?? matched.reasoning,
-      })
+      const profile = applyConnectionPreset({ ...active, autoOutputBudget: active.autoOutputBudget ?? false }, matched)
       deps.commitConfiguration(saveApiConfigProfile(currentConfig, profile))
     })
     .catch(() => undefined)

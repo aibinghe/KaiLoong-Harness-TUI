@@ -292,14 +292,19 @@ export class SetupForm implements NativeForm {
   private finish(model: string, preset?: ModelPreset): void {
     this.enter('saving')
     this.message = null
-    try {
-      this.host.saveModelConnection({ provider: PROVIDERS[this.providerIndex]!.id, baseUrl: this.baseUrl, apiKey: this.apiKey, model }, preset)
-      this.apiKey = ''
-      this.callbacks.onClose()
-    } catch (caught) {
-      this.message = this.error(caught)
-      this.enter('manual', model)
-    }
+    const generation = ++this.generation
+    const canSave = () => !this.disposed && generation === this.generation
+    void this.host.connectModel({ provider: PROVIDERS[this.providerIndex]!.id, baseUrl: this.baseUrl, apiKey: this.apiKey, model }, preset, canSave)
+      .then(() => {
+        if (!canSave()) return
+        this.apiKey = ''
+        this.callbacks.onClose()
+      }, caught => {
+        if (!canSave()) return
+        this.message = this.error(caught)
+        this.enter('manual', model)
+        this.changed()
+      })
     this.changed()
   }
 }

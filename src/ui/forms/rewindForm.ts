@@ -1,5 +1,5 @@
 import { basename } from 'node:path'
-import { summarizeTurnRangeDiff, type RewindMode, type TerminalHost, type TurnDiffStats } from '../../host/terminalHost'
+import { type RewindMode, type TerminalHost, type TurnDiffStats } from '../../host/terminalHost'
 import { splitShellContext } from '../../host/shellContext'
 import { MUTATING_FILE_TOOLS } from '../../host/toolNames'
 import { getLocale, t } from '../../i18n'
@@ -106,7 +106,6 @@ export class RewindForm implements NativeForm {
 
   constructor(host: TerminalHost, private readonly callbacks: FormCallbacks) {
     const allTurns = host.turns()
-    const workspacePath = (host as { workspacePath?: string }).workspacePath ?? ''
     const userIndices: number[] = []
     for (let idx = 0; idx < allTurns.length; idx++) {
       const turn = allTurns[idx]!
@@ -134,9 +133,7 @@ export class RewindForm implements NativeForm {
         }
       }
       const nextTurnId = userIndices[pos + 1] !== undefined ? allTurns[userIndices[pos + 1]!]!.id : undefined
-      const turnDiff = typeof host.inspectRewindDiff === 'function'
-        ? host.inspectRewindDiff(turn.id, nextTurnId)
-        : summarizeTurnRangeDiff(allTurns, workspacePath, idx, nextUserIdx)
+      const turnDiff = host.inspectRewindDiff(turn.id, nextTurnId)
       // Compute the whole suffix only once the user selects a checkpoint.
       let restoreDiff: TurnDiffStats | undefined
       entries.push({
@@ -151,9 +148,7 @@ export class RewindForm implements NativeForm {
         droppedEdits: turnEdits,
         turnDiff,
         get restoreDiff() {
-          return restoreDiff ??= typeof host.inspectRewindDiff === 'function'
-            ? host.inspectRewindDiff(turn.id)
-            : summarizeTurnRangeDiff(allTurns, workspacePath, idx, allTurns.length)
+          return restoreDiff ??= host.inspectRewindDiff(turn.id)
         },
         replyPreview,
       })
@@ -228,7 +223,7 @@ export class RewindForm implements NativeForm {
         const stats = this.confirming.restoreDiff
         const removed = new Set(stats.removedOnRestore)
         const lines = stats.filesChanged.flatMap(path => {
-          const action = removed.has(path) ? (zh ? '删除' : 'Remove') : (zh ? '还原' : 'Restore')
+          const action = stats.blockedPaths.includes(path) ? (zh ? '冲突' : 'Blocked') : removed.has(path) ? (zh ? '删除' : 'Remove') : (zh ? '还原' : 'Restore')
           return wrapAnsi(`${action}  ${path}`, tableW).map(line => removed.has(path) ? theme.remove(line) : theme.code(line))
         })
         const size = Math.max(1, limit - 1)
@@ -390,8 +385,9 @@ export class RewindForm implements NativeForm {
     head.push(`  ${truncateAnsi(convImpact, Math.max(12, tableW - 2), '…')}`)
     head.push(`  ${truncateAnsi(codeImpact, Math.max(12, tableW - 2), '…')}`)
     const stats = entry.restoreDiff
+    if (stats.untrackedCommands) head.push(theme.warning(zh ? '  无法确认归属的命令改动不会恢复。' : '  Untracked command effects will remain.'))
     if (stats.unrestorableFiles) {
-      head.push(theme.warning(zh ? '  文件记录不完整或有冲突，只能恢复对话。' : '  Missing or conflicting file history. Only conversation rewind is available.'))
+      head.push(theme.warning(zh ? '  文件记录不完整或有冲突，只能恢复对话。Tab 核对文件。' : '  Missing or conflicting file history. Only conversation rewind is available.'))
     } else if (stats.restorableFiles) {
       const count = stats.removedOnRestore.length
       head.push(theme.warning(zh ? `  Tab 核对文件 · 还原 ${stats.restorableFiles - count} · 删除 ${count}` : `  Tab review files · Restore ${stats.restorableFiles - count} · Remove ${count}`))
@@ -449,7 +445,7 @@ export class RewindForm implements NativeForm {
         const target = this.messages[idx]
         if (target) {
           this.confirming = target
-          this.confirmIndex = 0
+          this.confirmIndex = this.buildConfirmOptions(target, false).findIndex(option => option.key === 'conversation')
           this.callbacks.onChange()
         }
       }
@@ -483,7 +479,7 @@ export class RewindForm implements NativeForm {
         return
       }
       const stats = this.confirming.restoreDiff
-      if (key.name === 'tab' && stats.restorableFiles && !stats.unrestorableFiles) {
+      if (key.name === 'tab' && stats.filesChanged.length) {
         this.rowMap.clear()
         this.fileScroll = 0
         this.callbacks.onChange()
@@ -549,7 +545,7 @@ export class RewindForm implements NativeForm {
       const target = this.messages[this.selected]
       if (target) {
         this.confirming = target
-        this.confirmIndex = 0
+        this.confirmIndex = this.buildConfirmOptions(target, false).findIndex(option => option.key === 'conversation')
         this.callbacks.onChange()
       }
       return

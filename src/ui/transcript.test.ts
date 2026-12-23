@@ -227,6 +227,13 @@ describe('terminal Markdown and tool evidence', () => {
     expect(text).toContain('  ▎ let a')
     expect(text).not.toContain('**')
   })
+  it('shows restored files as rolled back even if the text only reports a write failure', () => {
+    const value: ToolResult = { ...result('a'), isError: true, output: 'write failed',
+      data: { kind: 'patch', status: 'failed', rolledBack: true, committed: [], pending: [], unknown: [] } }
+    const summary = toolResultSummary({ ...call('a'), name: 'edit_file' }, value)
+    expect(summary.tone).toBe('error')
+    expect(summary.text).toMatch(/已回滚|Rolled back/)
+  })
   it('counts blank output lines and honors the tool declared acceptable exit codes', () => {
     const value: ToolResult = { ...result('a'), data: { kind: 'command', stdout: 'a\n\nb\n', process: { state: 'exited', exitCode: 1 }, expectedExitCodes: [0, 1] } }
     expect(toolResultSummary({ ...call('a'), name: 'run_command' }, value)).toMatchObject({ tone: 'muted' })

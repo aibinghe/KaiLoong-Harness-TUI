@@ -334,8 +334,8 @@ describe('open dual-rule composer, glimmer activity, trays & approval safety', (
     app.write('go\r'); tick()
     host.agent({ type: 'subagent:start', agentId: 'a1', agentType: 'explorer', label: 'scan-repo', objective: 'Scan' })
     host.agent({ type: 'subagent:progress', agentId: 'a1', agentType: 'explorer', label: 'scan-repo', event: { type: 'turn_start', turn: 2, maxTurns: 8 } })
-    host.agent({ type: 'subagent:progress', agentId: 'a1', agentType: 'explorer', label: 'scan-repo', event: { type: 'tool_call', toolCallId: 't1', tool: 'code_navigation', args: {}, turn: 2 } }); tick()
-    expect(text(frame())).toMatch(/◇ \S+ scan-repo · turn 2 · code_navigation/)
+    host.agent({ type: 'subagent:progress', agentId: 'a1', agentType: 'explorer', label: 'scan-repo', event: { type: 'tool_call', toolCallId: 't1', tool: 'code_navigation', args: { path: 'src/index.ts' }, turn: 2 } }); tick()
+    expect(text(frame())).toMatch(/◇ \S+ scan-repo · turn 2 · Navigate src\/index\.ts/)
 
     host.queued = { text: 'Queued draft item', options: {} }
     host.emit({ type: 'queue', count: 1, latest: host.queued.text }); tick()

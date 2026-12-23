@@ -4,12 +4,15 @@ import {
   cpSync,
   existsSync,
   mkdirSync,
+  mkdtempSync,
+  renameSync,
   readdirSync,
   readFileSync,
   rmSync,
   statSync,
   writeFileSync,
 } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -35,14 +38,36 @@ function copyFilteredDist(srcDir, destDir) {
   }
 }
 
-if (!existsSync(join(tuiRoot, 'dist', 'cli.mjs'))) {
-  throw new Error('Missing dist/cli.mjs — run `npm run build` in FluxAgent-TUI first.')
+const tuiPkg = JSON.parse(readFileSync(join(tuiRoot, 'package.json'), 'utf8'))
+const scratch = mkdtempSync(join(tmpdir(), 'kailoong-release-'))
+process.on('exit', () => rmSync(scratch, { recursive: true, force: true }))
+const git = (...args) => execFileSync('git', args, {
+  cwd: kaiLoongOsRoot, env: { ...process.env, GIT_INDEX_FILE: join(scratch, 'index') },
+}).toString().trim()
+const pin = tuiPkg.kaiLoongOsRevision
+if (!/^[a-f0-9]{40}$/.test(pin)) throw new Error('Invalid KaiLoongOs pin')
+// Compare even files added or removed in the pinned tree, without touching
+// the developer's index. A build from another source tree cannot use this pin.
+function verifySources() {
+  git('read-tree', pin)
+  git('diff', '--quiet', pin, '--')
+  if (git('ls-files', '--others', '--exclude-standard')) throw new Error('Unpinned KaiLoongOs files')
 }
-if (!existsSync(join(kaiLoongOsRoot, 'packages', 'agent-runtime', 'dist', 'index.js'))) {
-  throw new Error('Missing KaiLoongOs dist — run `npm run build` in ../KaiLoongOs first.')
+function digestTree(root) {
+  const hash = createHash('sha256')
+  for (const name of readdirSync(root, { recursive: true }).sort()) {
+    const path = join(root, name)
+    if (statSync(path).isFile()) hash.update(JSON.stringify([name, createHash('sha256').update(readFileSync(path)).digest('hex')]))
+  }
+  return hash.digest('hex')
 }
-
+const run = (args, cwd = tuiRoot) => execFileSync(process.execPath, [process.env.npm_execpath, ...args], { cwd, stdio: 'inherit' })
 rmSync(releaseOutDir, { recursive: true, force: true })
+verifySources()
+run(['run', 'build:core'])
+run(['run', 'type-check'])
+run(['test'])
+run(['run', 'build'])
 mkdirSync(stageDir, { recursive: true })
 
 // 1. Copy prebuilt TUI bundle + runtime support scripts + legal docs
@@ -101,8 +126,7 @@ for (const dirName of pkgDirs.sort()) {
   fluxDepsForRoot[rawPkg.name] = `file:./vendor/kailoongos/${dirName}`
 }
 
-// 3. Emit standalone runtime package.json (zero devDependencies, zero TypeScript build step)
-const tuiPkg = JSON.parse(readFileSync(join(tuiRoot, 'package.json'), 'utf8'))
+// 3. Emit a standalone runtime package.
 const runtimeDeps = { ...fluxDepsForRoot }
 for (const [depName, depVer] of Object.entries(tuiPkg.dependencies ?? {})) {
   if (!depName.startsWith('@kailoongos/')) {
@@ -121,26 +145,47 @@ const releasePkg = {
   repository: tuiPkg.repository,
   bin: tuiPkg.bin,
   kaiLoongOsVersion: tuiPkg.kaiLoongOsVersion,
-  kaiLoongOsRevision: tuiPkg.kaiLoongOsRevision,
+  kaiLoongOsRevision: pin,
+  kaiLoongOsTree: git('rev-parse', pin + '^{tree}'),
+  vendorSha256: digestTree(vendorFluxDir),
+  cliSha256: createHash('sha256').update(readFileSync(join(stageDir, 'dist/cli.mjs'))).digest('hex'),
   scripts: {
     postinstall: 'node scripts/fix-node-pty-permissions.mjs',
   },
   dependencies: runtimeDeps,
   optionalDependencies: tuiPkg.optionalDependencies ?? {},
+  allowScripts: { 'node-pty@1.1.0': tuiPkg.allowScripts['node-pty@1.1.0'] },
   engines: tuiPkg.engines,
 }
 writeFileSync(join(stageDir, 'package.json'), `${JSON.stringify(releasePkg, null, 2)}\n`, 'utf8')
 
-// 4. Create deterministic release tarball + SHA256SUMS.txt
+// 4. Test the actual archive before publishing the release names.
 const tarballName = 'fluxagent-tui.tar.gz'
 const versionedTarballName = `fluxagent-tui-v${tuiPkg.version}.tar.gz`
 const tarballPath = join(releaseOutDir, tarballName)
 const versionedTarballPath = join(releaseOutDir, versionedTarballName)
 
-execFileSync('tar', ['-czf', tarballPath, '-C', releaseOutDir, 'fluxagent-tui'], {
+const candidate = join(releaseOutDir, '.candidate')
+execFileSync('tar', ['-czf', candidate, '-C', releaseOutDir, 'fluxagent-tui'], {
   stdio: 'inherit',
   env: { ...process.env, COPYFILE_DISABLE: '1' },
 })
+execFileSync('tar', ['-xzf', candidate, '-C', scratch])
+const extracted = join(scratch, 'fluxagent-tui')
+run(['install', '--prefer-offline', '--no-audit', '--no-fund'], extracted)
+const binary = join(extracted, 'dist/cli.mjs')
+if (digestTree(join(extracted, 'vendor/kailoongos')) !== releasePkg.vendorSha256
+  || createHash('sha256').update(readFileSync(binary)).digest('hex') !== releasePkg.cliSha256) {
+  throw new Error('Extracted release content differs from staged build')
+}
+execFileSync(process.execPath, [binary, '--help'], { cwd: extracted, timeout: 15000 })
+for (const script of ['pty-smoke.ts', 'pty-recovery-smoke.ts']) {
+  execFileSync(process.execPath, ['--import', 'tsx', join(tuiRoot, 'scripts', script)], {
+    cwd: tuiRoot, stdio: 'inherit', timeout: 180000, env: { ...process.env, KAILOONG_TEST_CLI: binary },
+  })
+}
+verifySources()
+renameSync(candidate, tarballPath)
 cpSync(tarballPath, versionedTarballPath)
 
 const sha256 = filePath => createHash('sha256').update(readFileSync(filePath)).digest('hex')

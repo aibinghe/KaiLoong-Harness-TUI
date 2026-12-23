@@ -2,7 +2,7 @@ import { resolveSubAgentModel, type SubAgentModelTier } from '@kailoongos/agent-
 import type { ChildAgentSnapshot, ChildTranscriptItem } from '@kailoongos/contracts/childAgentTypes'
 import type { RuntimeTask } from '@kailoongos/contracts/runtimeTaskTypes'
 import type { SubAgentResult } from '@kailoongos/contracts/subAgentTypes'
-import { saveConfig, setConfigValue, type FluxAgentConfig } from '@kailoongos/models/config'
+import { setConfigValue, type FluxAgentConfig } from '@kailoongos/models/config'
 import type { ConversationSession } from './conversationSession'
 import {
   SUBAGENT_MODEL_SLOTS,
@@ -160,7 +160,7 @@ export function setSubAgentModelSlot(
     isBusyOrCompacting: boolean
     session: ConversationSession
     status: () => HostStatus
-    setSavedConfigOnly: (saved: FluxAgentConfig) => void
+    persistDeferredConfiguration: (next: FluxAgentConfig) => FluxAgentConfig
     commitConfiguration: (next: FluxAgentConfig) => void
     emitConfig: () => void
   },
@@ -172,8 +172,7 @@ export function setSubAgentModelSlot(
   const target = model?.trim() ? model.trim() : 'inherit'
   const next = setConfigValue(deps.configuration, `subAgentModel.${cleanSlot}`, target)
   if (deps.isBusyOrCompacting) {
-    const saved = saveConfig(next)
-    deps.setSavedConfigOnly(saved)
+    const saved = deps.persistDeferredConfiguration(next)
     const activeStatus = deps.status()
     const effectiveConfig = deps.getEffectiveConfig()
     deps.session.runtime.stateProvider.updateConfig({

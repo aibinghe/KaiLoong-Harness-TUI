@@ -62,6 +62,18 @@ function deferred() {
 }
 
 describe('TerminalHost', () => {
+  it('rejects a stale settings save and uses the shared model on the next turn', async () => {
+    const terminal = await openHost()
+    const other = await openHost()
+    other.selectModel('shared-model')
+    expect(() => terminal.setApprovalPolicy('ask', true)).toThrow('共享配置')
+    provider.enqueue({ text: 'Shared settings are active' })
+    const done = waitFor(terminal, settled)
+    terminal.submit('Use the current shared configuration')
+    await done
+    expect(provider.requests.at(-1)?.model).toBe('shared-model')
+  })
+
   it('reports live runtime identity and permissions without rewriting saved configuration', async () => {
     const host = await openHost()
     const access = host as unknown as SessionAccess
@@ -532,10 +544,10 @@ describe('TerminalHost', () => {
       const childCode = `process.on('SIGTERM', () => {}); setInterval(() => {}, 1000)`
       const parentCode = [
         `const { spawn } = require('node:child_process');`,
-        `const { writeFileSync } = require('node:fs');`,
+        `const { writeFileSync, renameSync } = require('node:fs');`,
         `process.on('SIGTERM', () => {});`,
         `const sub = spawn(process.execPath, ['-e', ${JSON.stringify(childCode)}], { stdio: 'ignore' });`,
-        `writeFileSync(${JSON.stringify(pidsFile)}, JSON.stringify({ parentPid: process.pid, childPid: sub.pid }));`,
+        `const file = ${JSON.stringify(pidsFile)}; writeFileSync(file + '.tmp', JSON.stringify({ parentPid: process.pid, childPid: sub.pid })); renameSync(file + '.tmp', file);`,
         `setInterval(() => {}, 1000);`,
       ].join(' ')
 
